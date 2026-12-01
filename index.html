@@ -18,8 +18,14 @@
       <h1>Trading Toolkit</h1>
     </div>
     <nav class="tabs" id="tabs" aria-label="Tools"></nav>
-    <div class="top-actions" data-for="journal">
-      <button class="btn ghost" id="btn-settings" type="button" title="Data, backup and settings">Data &amp; settings<span class="dot-badge" id="sync-badge" hidden title="Some trades are not saved to GitHub yet"></span></button>
+    <div class="top-actions">
+      <button class="sync-pill" id="sync-pill" type="button" title="GitHub saving status. Click to set up.">
+        <span class="sync-dot" id="sync-dot"></span><span id="sync-text">GitHub: not connected</span><span class="dot-badge" id="sync-badge" hidden></span>
+      </button>
+      <button class="btn ghost" id="btn-settings" type="button" title="Settings, backup and import">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span class="hide-sm">Settings</span>
+      </button>
       <button class="btn primary" id="btn-new" type="button" title="New trade (N)">+ New trade</button>
     </div>
   </div>
@@ -27,64 +33,102 @@
 
 <main class="wrap">
 <section class="view" data-view="journal">
+
+  <!-- First-run guide -->
+  <section class="guide" id="guide" hidden aria-label="Getting started">
+    <div class="guide-head">
+      <div>
+        <h2>Getting started</h2>
+        <p class="muted">Three steps and your journal is ready.</p>
+      </div>
+      <button class="btn ghost small" type="button" id="guide-hide">Hide guide</button>
+    </div>
+    <ol class="guide-steps">
+      <li id="gs-1">
+        <span class="gs-num">1</span>
+        <div><b>Log your first trade</b><p>Add the chart (paste a screenshot with Ctrl+V), pick the symbol and direction, and enter the R.</p></div>
+        <button class="btn primary small" type="button" data-action="new">+ New trade</button>
+      </li>
+      <li id="gs-2">
+        <span class="gs-num">2</span>
+        <div><b>Save to GitHub</b> <span class="pill">optional</span><p>Every trade is added to a CSV in your private repo, with its chart images.</p></div>
+        <button class="btn ghost small" type="button" data-action="github">Set up</button>
+      </li>
+      <li id="gs-3">
+        <span class="gs-num">3</span>
+        <div><b>Review a trade</b><p>Click any trade in the list to see its chart next to the details. Click the chart to view it full screen.</p></div>
+        <button class="btn ghost small" type="button" data-action="sample">Try with examples</button>
+      </li>
+    </ol>
+  </section>
+
   <section class="stats" id="stats" aria-label="Performance summary"></section>
 
-  <section class="curve-card" aria-label="Cumulative R">
-    <div class="curve-head">
+  <details class="curve-card" id="curve-card" open>
+    <summary class="curve-head">
       <h2>Cumulative R</h2>
       <span class="muted small" id="curve-caption"></span>
-    </div>
+    </summary>
     <div id="curve" class="curve"></div>
-  </section>
-
-  <section class="filters" aria-label="Filters">
-    <input type="search" id="f-search" placeholder="Search notes, setup, result…" aria-label="Search">
-    <select id="f-symbol" aria-label="Symbol"></select>
-    <select id="f-setup" aria-label="Setup"></select>
-    <select id="f-direction" aria-label="Direction">
-      <option value="">All directions</option><option>Long</option><option>Short</option>
-    </select>
-    <select id="f-outcome" aria-label="Outcome">
-      <option value="">All outcomes</option><option>Win</option><option>Loss</option><option>BE</option>
-    </select>
-    <label class="date-filter"><span>From</span><input type="date" id="f-from"></label>
-    <label class="date-filter"><span>To</span><input type="date" id="f-to"></label>
-    <label class="check"><input type="checkbox" id="f-charts"> With chart only</label>
-    <button class="btn ghost small" id="f-reset" type="button">Reset</button>
-  </section>
+  </details>
 
   <section class="table-card">
+    <div class="toolbar">
+      <div class="search">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <input type="search" id="f-search" placeholder="Search trades" aria-label="Search trades">
+      </div>
+      <button class="btn ghost" type="button" id="btn-filters" aria-expanded="false" aria-controls="filter-panel">Filters<span class="count-badge" id="filter-count" hidden></span></button>
+      <span class="spacer"></span>
+      <span id="count" class="muted small"></span>
+    </div>
+    <div class="filter-panel" id="filter-panel" hidden>
+      <label>Symbol<select id="f-symbol"></select></label>
+      <label>Trade idea<select id="f-setup"></select></label>
+      <label>Direction
+        <select id="f-direction"><option value="">All</option><option>Long</option><option>Short</option></select>
+      </label>
+      <label>Outcome
+        <select id="f-outcome"><option value="">All</option><option>Win</option><option>Loss</option><option>BE</option></select>
+      </label>
+      <label>From<input type="date" id="f-from"></label>
+      <label>To<input type="date" id="f-to"></label>
+      <label class="check"><input type="checkbox" id="f-charts"> Only trades with a chart</label>
+      <button class="btn ghost small" id="f-reset" type="button">Clear filters</button>
+    </div>
+
     <div class="table-scroll">
       <table class="journal" id="journal">
         <thead>
           <tr>
             <th class="col-chart">Chart</th>
-            <th data-sort="name">Trade</th>
-            <th data-sort="date">Date</th>
-            <th data-sort="setup">Trade idea</th>
-            <th data-sort="direction">Dir</th>
-            <th data-sort="entryTime">Entry</th>
-            <th data-sort="result">Result</th>
-            <th data-sort="r" class="num">R</th>
-            <th data-sort="entryApproach">Approach</th>
-            <th data-sort="entryType">Entry type</th>
-            <th>Key takeaways</th>
+            <th data-sort="date">Trade</th>
+            <th data-sort="direction">Direction</th>
+            <th data-sort="setup" class="hide-md">Trade idea</th>
+            <th data-sort="r" class="num">Result</th>
+            <th class="hide-md">Key takeaways</th>
           </tr>
         </thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <div class="table-foot">
-      <span id="count" class="muted small"></span>
+    <div class="table-foot" id="table-foot">
+      <span class="muted small">Click a trade to review it · <kbd>N</kbd> new trade</span>
       <button class="btn ghost small" id="btn-more" type="button" hidden>Show more</button>
     </div>
     <div class="empty" id="empty" hidden>
+      <svg viewBox="0 0 64 40" width="96" height="60" aria-hidden="true"><path d="M8 30 V18 M8 22 h0 M20 26 V10 M32 32 V14 M44 20 V6 M56 16 V4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity=".35"/><rect x="5" y="20" width="6" height="8" rx="1" fill="currentColor" opacity=".35"/><rect x="17" y="12" width="6" height="11" rx="1" fill="currentColor" opacity=".35"/><rect x="29" y="18" width="6" height="10" rx="1" fill="currentColor" opacity=".35"/><rect x="41" y="8" width="6" height="9" rx="1" fill="currentColor" opacity=".35"/><rect x="53" y="6" width="6" height="7" rx="1" fill="currentColor" opacity=".35"/></svg>
       <h3>No trades yet</h3>
-      <p>Log your first trade with <b>+ New trade</b>, paste a chart screenshot with Ctrl+V, or import your existing journal from a CSV under <b>Data &amp; settings</b>.</p>
+      <p>Click <b>+ New trade</b> and paste your chart screenshot. You can also load three example trades to see how reviewing works.</p>
       <div class="empty-actions">
         <button class="btn primary" type="button" data-action="new">+ New trade</button>
-        <button class="btn ghost" type="button" data-action="sample">Load 3 example trades</button>
+        <button class="btn ghost" type="button" data-action="sample">Load example trades</button>
       </div>
+    </div>
+    <div class="empty" id="no-match" hidden>
+      <h3>No trades match</h3>
+      <p>Try a different search or clear the filters.</p>
+      <button class="btn ghost" type="button" data-action="clear-filters">Clear filters</button>
     </div>
   </section>
 </section>
@@ -100,9 +144,9 @@
       <h2 id="rv-title"></h2>
     </div>
     <div class="sheet-actions">
-      <button class="btn ghost small" id="rv-prev" type="button" title="Previous (←)">←</button>
-      <button class="btn ghost small" id="rv-next" type="button" title="Next (→)">→</button>
-      <button class="btn ghost small" id="rv-edit" type="button" title="Edit (E)">Edit</button>
+      <button class="btn ghost small" id="rv-prev" type="button" title="Previous trade (←)" aria-label="Previous trade">← Prev</button>
+      <button class="btn ghost small" id="rv-next" type="button" title="Next trade (→)" aria-label="Next trade">Next →</button>
+      <button class="btn primary small" id="rv-edit" type="button" title="Edit (E)">Edit</button>
       <button class="btn ghost small icon" id="rv-close" type="button" aria-label="Close">✕</button>
     </div>
   </div>
@@ -130,7 +174,7 @@
   <div class="lb-canvas" id="lb-canvas"><img id="lb-img" alt=""></div>
 </div>
 
-<!-- Entry form -->
+<!-- Trade form -->
 <dialog class="sheet form-sheet" id="editor" aria-label="Trade editor">
   <form id="entry-form" novalidate>
     <div class="sheet-head">
@@ -144,159 +188,206 @@
     </div>
 
     <div class="form-body">
-      <fieldset>
-        <legend>Trade</legend>
-        <div class="grid g4">
-          <label>Symbol<input id="e-symbol" list="dl-symbols" required autocomplete="off"></label>
-          <label>Date<input id="e-date" type="date" required></label>
-          <label>Trade #<input id="e-tradeNo" type="number" min="1" step="1" value="1"></label>
-          <div class="field"><span>Direction</span>
-            <span class="seg" role="radiogroup" aria-label="Direction">
-              <input type="radio" name="direction" id="e-long" value="Long"><label for="e-long">Long</label>
-              <input type="radio" name="direction" id="e-short" value="Short"><label for="e-short">Short</label>
-            </span>
-          </div>
-        </div>
-        <div class="grid g3">
-          <label>Trade idea<input id="e-setup" list="dl-setups" autocomplete="off" placeholder="OR Swing Continuation Setup"></label>
-          <label>Entry approach<input id="e-entryApproach" list="dl-approaches" autocomplete="off" placeholder="Transition"></label>
-          <label>Entry type<input id="e-entryType" list="dl-types" autocomplete="off" placeholder="Level Re-break Entry"></label>
-        </div>
-        <div class="grid g3">
-          <label>Session<input id="e-session" list="dl-sessions" autocomplete="off" placeholder="US Open"></label>
-          <label>Timeframe<input id="e-timeframe" list="dl-timeframes" autocomplete="off" placeholder="M1"></label>
-          <label>Entry time<input id="e-entryTime" type="time"></label>
-        </div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Execution &amp; result</legend>
-        <div class="grid g4">
-          <label>Entry price<input id="e-entryPrice" type="number" step="any" inputmode="decimal"></label>
-          <label>Stop loss<input id="e-stopPrice" type="number" step="any" inputmode="decimal"></label>
-          <label>Take profit<input id="e-targetPrice" type="number" step="any" inputmode="decimal"></label>
-          <label>Exit price<input id="e-exitPrice" type="number" step="any" inputmode="decimal"></label>
-        </div>
-        <div class="grid g4">
-          <label>Exit time<input id="e-exitTime" type="time"></label>
-          <label>Size (lots)<input id="e-size" type="number" step="any" inputmode="decimal"></label>
-          <label>R multiple <span class="hint" id="r-hint"></span><input id="e-r" type="number" step="any" inputmode="decimal" placeholder="auto"></label>
-          <label>P&amp;L<input id="e-pnl" type="number" step="any" inputmode="decimal"></label>
-        </div>
-        <div class="grid g2">
-          <label>Result log<input id="e-result" autocomplete="off" placeholder="BE@22:43, -1R@22:41"></label>
-          <div class="field"><span>Execution grade</span>
-            <span class="seg" role="radiogroup" aria-label="Execution grade">
-              <input type="radio" name="grade" id="g-a" value="A"><label for="g-a">A</label>
-              <input type="radio" name="grade" id="g-b" value="B"><label for="g-b">B</label>
-              <input type="radio" name="grade" id="g-c" value="C"><label for="g-c">C</label>
-              <input type="radio" name="grade" id="g-d" value="D"><label for="g-d">D</label>
-            </span>
-          </div>
-        </div>
-        <label>Mistakes / tags <span class="hint">comma separated</span><input id="e-tags" list="dl-tags" autocomplete="off" placeholder="Late entry, Missed partial"></label>
-      </fieldset>
-
-      <fieldset>
-        <legend>Charts</legend>
-        <div class="dropzone" id="dropzone" tabindex="0">
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">1</span> Chart</h3>
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Add chart images">
           <input type="file" id="e-files" accept="image/*" multiple hidden>
-          <p><b>Drop chart images here</b>, paste a screenshot (Ctrl+V), or <button type="button" class="linklike" id="btn-browse">browse</button>.</p>
-          <p class="muted small">The first image is the main chart. Images are saved in this browser, resized to max 2400px.</p>
+          <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m3 16 5-5 4 4 3-3 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <p><b>Paste a screenshot (Ctrl+V)</b>, drop images here, or <button type="button" class="linklike" id="btn-browse">choose a file</button></p>
+          <p class="muted small">Add as many as you like. The first one is the main chart.</p>
         </div>
         <div class="chart-list" id="chart-list"></div>
-      </fieldset>
+      </section>
 
-      <fieldset>
-        <legend>Review</legend>
-        <label>Key takeaways<textarea id="e-takeaways" rows="3" placeholder="What did this trade teach you?"></textarea></label>
-        <label>Notes<textarea id="e-notes" rows="4" placeholder="Context, plan, management, emotions…"></textarea></label>
-      </fieldset>
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">2</span> Trade</h3>
+        <div class="field"><span>Symbol</span>
+          <div class="chips" id="sym-chips" role="group" aria-label="Pick a symbol"></div>
+        </div>
+        <div class="grid g4">
+          <label>Symbol (type any)<input id="e-symbol" list="dl-symbols" required autocomplete="off"></label>
+          <div class="field"><span>Direction</span>
+            <span class="seg big" role="radiogroup" aria-label="Direction">
+              <input type="radio" name="direction" id="e-long" value="Long"><label for="e-long">▲ Long</label>
+              <input type="radio" name="direction" id="e-short" value="Short"><label for="e-short">▼ Short</label>
+            </span>
+          </div>
+          <label>Date<input id="e-date" type="date" required></label>
+          <label>Trade # that day<input id="e-tradeNo" type="number" min="1" step="1" value="1"></label>
+        </div>
+        <div class="grid g2">
+          <label>Trade idea / setup<input id="e-setup" list="dl-setups" autocomplete="off" placeholder="e.g. OR Swing Continuation Setup"></label>
+          <label>Entry time<input id="e-entryTime" type="time"></label>
+        </div>
+      </section>
+
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">3</span> Result</h3>
+        <div class="field"><span>How many R did you make or lose? <span class="hint" id="r-hint"></span></span>
+          <div class="r-row">
+            <div class="chips" id="r-chips" role="group" aria-label="Quick R">
+              <button type="button" class="chip-btn loss" data-r="-1">−1R</button>
+              <button type="button" class="chip-btn loss" data-r="-0.5">−0.5R</button>
+              <button type="button" class="chip-btn be" data-r="0">BE</button>
+              <button type="button" class="chip-btn win" data-r="1">+1R</button>
+              <button type="button" class="chip-btn win" data-r="2">+2R</button>
+              <button type="button" class="chip-btn win" data-r="3">+3R</button>
+            </div>
+            <input id="e-r" class="r-input" type="number" step="any" inputmode="decimal" placeholder="R" aria-label="R multiple">
+          </div>
+        </div>
+        <div class="grid g2">
+          <label>Result note<input id="e-result" autocomplete="off" placeholder="e.g. BE@22:43, TP@22:52"></label>
+          <div class="field"><span>How well did you execute?</span>
+            <span class="seg" role="radiogroup" aria-label="Execution grade">
+              <input type="radio" name="grade" id="g-a" value="A"><label for="g-a" title="Followed the plan perfectly">A</label>
+              <input type="radio" name="grade" id="g-b" value="B"><label for="g-b" title="Minor mistakes">B</label>
+              <input type="radio" name="grade" id="g-c" value="C"><label for="g-c" title="Clear mistakes">C</label>
+              <input type="radio" name="grade" id="g-d" value="D"><label for="g-d" title="Broke the rules">D</label>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">4</span> Lessons</h3>
+        <label>Key takeaway<textarea id="e-takeaways" rows="2" placeholder="What did this trade teach you?"></textarea></label>
+        <div class="field"><span>Mistakes / tags <span class="hint">tap to add</span></span>
+          <div class="chips" id="tag-chips" role="group" aria-label="Tags"></div>
+          <input id="e-tags" list="dl-tags" autocomplete="off" placeholder="Or type your own, separated by commas" aria-label="Tags">
+        </div>
+      </section>
+
+      <details class="more" id="more-details">
+        <summary>More details <span class="muted small">prices, size, P&amp;L, entry style, notes (optional)</span></summary>
+        <div class="more-body">
+          <div class="grid g4">
+            <label>Entry price<input id="e-entryPrice" type="number" step="any" inputmode="decimal"></label>
+            <label>Stop loss<input id="e-stopPrice" type="number" step="any" inputmode="decimal"></label>
+            <label>Take profit<input id="e-targetPrice" type="number" step="any" inputmode="decimal"></label>
+            <label>Exit price<input id="e-exitPrice" type="number" step="any" inputmode="decimal"></label>
+          </div>
+          <p class="muted small">Leave R empty above and it's calculated from entry, stop and exit.</p>
+          <div class="grid g4">
+            <label>Exit time<input id="e-exitTime" type="time"></label>
+            <label>Size (lots)<input id="e-size" type="number" step="any" inputmode="decimal"></label>
+            <label>P&amp;L<input id="e-pnl" type="number" step="any" inputmode="decimal"></label>
+            <label>Timeframe<input id="e-timeframe" list="dl-timeframes" autocomplete="off" placeholder="M1"></label>
+          </div>
+          <div class="grid g3">
+            <label>Entry approach<input id="e-entryApproach" list="dl-approaches" autocomplete="off" placeholder="Transition"></label>
+            <label>Entry type<input id="e-entryType" list="dl-types" autocomplete="off" placeholder="Level Re-break Entry"></label>
+            <label>Session<input id="e-session" list="dl-sessions" autocomplete="off" placeholder="US Open"></label>
+          </div>
+          <label>Notes<textarea id="e-notes" rows="3" placeholder="Context, plan, management, emotions…"></textarea></label>
+        </div>
+      </details>
     </div>
 
     <div class="sheet-foot">
       <button class="btn danger ghost" type="button" id="ed-delete" hidden>Delete</button>
-      <span class="spacer"></span>
       <span class="confirm" id="ed-confirm" hidden>Delete this trade? <button class="btn danger small" type="button" id="ed-delete-yes">Delete</button> <button class="btn ghost small" type="button" id="ed-delete-no">Keep</button></span>
+      <span class="spacer"></span>
       <button class="btn ghost" type="button" id="ed-cancel">Cancel</button>
       <button class="btn primary" type="submit">Save trade</button>
     </div>
   </form>
 </dialog>
 
-<!-- Settings / data -->
-<dialog class="sheet settings" id="settings" aria-label="Data and settings">
+<!-- Settings -->
+<dialog class="sheet settings" id="settings" aria-label="Settings">
   <div class="sheet-head">
-    <h2>Data &amp; settings</h2>
+    <h2>Settings</h2>
     <div class="sheet-actions"><button class="btn ghost small icon" type="button" id="st-close" aria-label="Close">✕</button></div>
   </div>
   <div class="form-body">
-    <section class="panel">
-      <h3>Where your data lives</h3>
-      <p>Trades and charts are always stored in <b>this browser</b> (IndexedDB). They're copied to GitHub only if you set up <b>Save to GitHub as CSV</b> below. Export a backup regularly either way.</p>
-      <p class="muted small" id="storage-usage"></p>
-      <div class="row">
-        <button class="btn primary" type="button" id="btn-export">Export backup (.json)</button>
-        <label class="btn ghost">Restore backup<input type="file" id="in-restore" accept=".json,application/json" hidden></label>
-        <button class="btn ghost" type="button" id="btn-export-csv">Export CSV</button>
+    <details class="set" id="set-github" open>
+      <summary><span class="set-title">Save to GitHub as CSV</span><span class="pill" id="set-github-state">Not connected</span></summary>
+      <div class="set-body">
+        <p>Each trade you save is added to <span class="mono">data/journal.csv</span> in your private repo, and its chart images go in <span class="mono">data/charts/</span>. Editing a trade updates its row.</p>
+        <ol class="setup-steps">
+          <li><b>Create a private repo</b> called <span class="mono">trading-journal-data</span>. <a href="https://github.com/new" target="_blank" rel="noopener">Open github.com/new ↗</a></li>
+          <li><b>Create a token</b>: choose <i>Only select repositories</i> → your data repo, then set <i>Contents</i> to <i>Read and write</i>. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create token ↗</a></li>
+          <li><b>Fill in below</b> and click <b>Connect</b>.</li>
+        </ol>
+        <div class="grid g2">
+          <label>GitHub username<input id="s-owner" autocomplete="off" placeholder="greatcyan"></label>
+          <label>Private repo name<input id="s-repo" autocomplete="off" placeholder="trading-journal-data"></label>
+        </div>
+        <label>Token<input id="s-token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+        <div class="row">
+          <button class="btn primary" type="button" id="btn-sync-save">Connect</button>
+          <span class="small" id="sync-status"></span>
+        </div>
+        <details class="sub">
+          <summary>Advanced</summary>
+          <div class="set-body">
+            <label class="check"><input type="checkbox" id="s-auto" checked> Save each trade to GitHub when I click Save trade</label>
+            <label class="check"><input type="checkbox" id="s-public"> Allow a public repo (anyone could read your trades)</label>
+            <label>Branch <span class="hint">leave blank for the default</span><input id="s-branch" autocomplete="off" placeholder="main"></label>
+            <div class="row">
+              <button class="btn ghost" type="button" id="btn-push">Upload all trades</button>
+              <button class="btn ghost" type="button" id="btn-pull">Download from GitHub</button>
+              <button class="btn ghost danger" type="button" id="btn-sync-forget">Disconnect (forget token)</button>
+            </div>
+            <p class="muted small">Use <b>Download from GitHub</b> on a new device or browser. <b>Upload all trades</b> resends everything if a save failed.</p>
+          </div>
+        </details>
       </div>
-    </section>
+    </details>
 
-    <section class="panel">
-      <h3>Import from Obsidian / CSV</h3>
-      <p>Export your Obsidian Base (or any spreadsheet) as CSV. Recognised columns: <span class="mono small">file name, date, trade idea, result, r, key takeaways, direction, entry, entry approach, entry type</span>, plus any of the journal's own fields. Rows with the same trade name are updated, not duplicated.</p>
-      <div class="row">
-        <label class="btn ghost">Choose CSV file<input type="file" id="in-csv" accept=".csv,.tsv,text/csv,text/plain" hidden></label>
+    <details class="set">
+      <summary><span class="set-title">Backup &amp; export</span></summary>
+      <div class="set-body">
+        <p>Your trades are always kept in this browser. A backup file includes the chart images and can be restored on any device.</p>
+        <p class="muted small" id="storage-usage"></p>
+        <div class="row">
+          <button class="btn ghost" type="button" id="btn-export">Download backup (.json)</button>
+          <label class="btn ghost">Restore backup<input type="file" id="in-restore" accept=".json,application/json" hidden></label>
+          <button class="btn ghost" type="button" id="btn-export-csv">Download CSV</button>
+        </div>
       </div>
-      <label>Or paste a table (CSV or tab-separated, with a header row)<textarea id="in-paste" rows="4" class="mono small" placeholder="file name&#9;date&#9;trade idea&#9;result&#9;r&#9;…"></textarea></label>
-      <div class="row"><button class="btn ghost" type="button" id="btn-paste-import">Import pasted table</button></div>
-      <p class="small" id="csv-status"></p>
-    </section>
+    </details>
 
-    <section class="panel">
-      <h3>Save to GitHub as CSV <span class="pill">optional</span></h3>
-      <p>Each trade you save is added to <span class="mono">data/journal.csv</span> in a GitHub repo you choose, and its charts go in <span class="mono">data/charts/</span>. Editing a trade updates its row, and deleting it removes the row. The CSV opens in Excel and uses the same columns as your Obsidian journal.</p>
-      <p class="warn"><b>Use a separate private repo</b>, such as <span class="mono">trading-journal-data</span>. Don't use the public repo that hosts this app, or anyone can read your trades. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with <i>Contents: Read and write</i> on that repo only.</p>
-      <div class="grid g3">
-        <label>Owner<input id="s-owner" autocomplete="off" placeholder="your-github-user"></label>
-        <label>Data repo<input id="s-repo" autocomplete="off" placeholder="trading-journal-data"></label>
-        <label>Branch<input id="s-branch" autocomplete="off" placeholder="main"></label>
+    <details class="set">
+      <summary><span class="set-title">Import trades</span></summary>
+      <div class="set-body">
+        <p>Bring trades in from a spreadsheet. Use a CSV file, or copy cells from Excel or Google Sheets and paste them here. The first row must be the column names, for example <span class="mono small">symbol, date, direction, r, trade idea, key takeaways</span>.</p>
+        <div class="row">
+          <label class="btn ghost">Choose CSV file<input type="file" id="in-csv" accept=".csv,.tsv,text/csv,text/plain" hidden></label>
+        </div>
+        <label>Or paste a table<textarea id="in-paste" rows="4" class="mono small" placeholder="symbol&#9;date&#9;direction&#9;r&#9;key takeaways"></textarea></label>
+        <div class="row"><button class="btn ghost" type="button" id="btn-paste-import">Import pasted table</button></div>
+        <p class="small" id="csv-status"></p>
       </div>
-      <label>Fine-grained token <span class="hint">kept in this browser only</span><input id="s-token" type="password" autocomplete="off"></label>
-      <div class="row">
-        <label class="check"><input type="checkbox" id="s-auto" checked> Save each trade to GitHub when I click Save trade</label>
-        <label class="check"><input type="checkbox" id="s-public"> Allow a public repo</label>
-      </div>
-      <div class="row">
-        <button class="btn primary" type="button" id="btn-sync-save">Save &amp; test</button>
-        <button class="btn ghost" type="button" id="btn-push">Upload all trades</button>
-        <button class="btn ghost" type="button" id="btn-pull">Download from GitHub</button>
-        <button class="btn ghost danger" type="button" id="btn-sync-forget">Forget token</button>
-      </div>
-      <p class="small" id="sync-status"></p>
-    </section>
+    </details>
 
-    <section class="panel">
-      <h3>Pick lists</h3>
-      <p class="muted small">One item per line. These feed the suggestions in the trade form.</p>
-      <div class="grid g3">
-        <label>Symbols<textarea id="l-symbols" rows="6"></textarea></label>
-        <label>Trade ideas<textarea id="l-setups" rows="6"></textarea></label>
-        <label>Entry approaches<textarea id="l-approaches" rows="6"></textarea></label>
-        <label>Entry types<textarea id="l-types" rows="6"></textarea></label>
-        <label>Sessions<textarea id="l-sessions" rows="6"></textarea></label>
-        <label>Mistake tags<textarea id="l-tags" rows="6"></textarea></label>
+    <details class="set">
+      <summary><span class="set-title">Symbols, setups and tags</span></summary>
+      <div class="set-body">
+        <p class="muted small">One per line. These show up as quick picks in the trade form.</p>
+        <div class="grid g3">
+          <label>Symbols<textarea id="l-symbols" rows="6"></textarea></label>
+          <label>Trade ideas<textarea id="l-setups" rows="6"></textarea></label>
+          <label>Mistake tags<textarea id="l-tags" rows="6"></textarea></label>
+          <label>Entry approaches<textarea id="l-approaches" rows="6"></textarea></label>
+          <label>Entry types<textarea id="l-types" rows="6"></textarea></label>
+          <label>Sessions<textarea id="l-sessions" rows="6"></textarea></label>
+        </div>
+        <div class="row"><button class="btn ghost" type="button" id="btn-lists-save">Save lists</button></div>
       </div>
-      <div class="row"><button class="btn ghost" type="button" id="btn-lists-save">Save lists</button></div>
-    </section>
+    </details>
 
-    <section class="panel danger-zone">
-      <h3>Reset</h3>
-      <div class="row">
-        <button class="btn ghost danger" type="button" id="btn-wipe">Delete all trades in this browser</button>
-        <span class="confirm" id="wipe-confirm" hidden>Type <b>DELETE</b> to confirm <input id="wipe-text" class="mini" autocomplete="off"> <button class="btn danger small" type="button" id="btn-wipe-yes">Delete all</button></span>
+    <details class="set">
+      <summary><span class="set-title">Reset</span></summary>
+      <div class="set-body">
+        <p class="muted small">Deletes trades from this browser only. Anything already saved to GitHub stays there.</p>
+        <div class="row">
+          <button class="btn ghost danger" type="button" id="btn-wipe">Delete all trades in this browser</button>
+          <span class="confirm" id="wipe-confirm" hidden>Type <b>DELETE</b> to confirm <input id="wipe-text" class="mini" autocomplete="off" aria-label="Type DELETE"> <button class="btn danger small" type="button" id="btn-wipe-yes">Delete all</button></span>
+        </div>
       </div>
-    </section>
+    </details>
   </div>
 </dialog>
 
@@ -316,6 +407,7 @@
 <script src="js/core.js"></script>
 <script src="js/app.js"></script>
 <!-- Tools: add a script per tool. Each calls ITJ.registerTool({...}). -->
+<script src="js/tools/analytics.js"></script>
 <script src="js/tools/rr-calculator.js"></script>
 <script>ITJ.start();</script>
 </body>

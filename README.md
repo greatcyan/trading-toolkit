@@ -9,11 +9,20 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 ### Journal
 - Log trades in the same format as the Obsidian journal: `US100 - 20261127 T1`, trade idea, result log, R, key takeaways, direction, entry time, entry approach, entry type.
 - Extra fields: session, timeframe, entry, stop, target and exit prices, size, P&L, execution grade (A to D) and mistake tags.
-- **Charts:** drag and drop, browse, or paste a screenshot with **Ctrl+V** (pasting on the journal page starts a new trade). Add several charts per trade with captions. The first one is the main chart.
+- A **Getting started** guide on first use, and a GitHub status pill in the header.
+- **Charts:** drag and drop, browse, or paste a screenshot with **Ctrl+V** (pasting on the journal page starts a new trade).
+- The trade form takes four short steps (Chart, Trade, Result, Lessons), with quick-pick symbols, R buttons (−1R … +3R) and mistake tags. Prices and other optional fields are under *More details*. Add several charts per trade with captions. The first one is the main chart.
 - **Review:** click any row to open the chart next to the trade details. Click the chart to see it full screen, then zoom with +/− or Ctrl+scroll and drag to pan. Use ← / → to move between trades and **E** to edit.
 - Stats for the current filter: win rate, net R, average R, profit factor, max drawdown and a cumulative R curve.
 - R is calculated from the entry, stop and exit prices when you leave it blank.
 - Import from a CSV or a pasted table, such as an Obsidian Base export. Rows with the same trade name update the existing trade. You can also export to CSV.
+
+### Analytics
+- Pick a period (All, 30D, 90D or this year) and a symbol.
+- Headline numbers: net R, win rate, expectancy, profit factor, average win and loss, max drawdown and streaks.
+- An equity curve with a drawdown chart under it. Hover over it to see each trade.
+- **Performance by** symbol, trade idea, direction, weekday, entry hour, session, grade, entry approach or entry type.
+- Net R by month, how often each R result happens, and **Mistakes & tags**, which shows what each tagged mistake costs you compared with your average trade.
 
 ### Risk / Reward
 - Position size from balance × risk % (or a fixed amount), stop distance, value per point and lot step.
@@ -68,5 +77,6 @@ js/store.js                IndexedDB storage
 js/csv.js                  CSV parse/write (journal.csv format)
 js/sync.js                 optional GitHub CSV sync
 js/app.js                  journal tool
+js/tools/analytics.js      analytics tool
 js/tools/rr-calculator.js  risk/reward tool
 ```

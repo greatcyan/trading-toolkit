@@ -111,7 +111,11 @@
     refreshDatalists();
     refreshFilterOptions();
     render();
-    pendingIds().then((p) => { $("sync-badge").hidden = p.size === 0; }).catch(() => {});
+    try {
+      ui.guideHidden = !!(await Store.getMeta("guideHidden", false));
+      ui.reviewed = !!(await Store.getMeta("reviewedOnce", false));
+    } catch (e) { /* storage blocked */ }
+    refreshSyncUI();
   }
 
   function mergeListValues() {
@@ -146,8 +150,8 @@
       if (values.includes(cur)) $(sel).value = cur;
     };
     const uniq = (f) => [...new Set(state.trades.map(f).filter(Boolean))].sort();
-    opt("f-symbol", "All symbols", uniq((t) => t.symbol));
-    opt("f-setup", "All trade ideas", uniq((t) => t.setup));
+    opt("f-symbol", "All", uniq((t) => t.symbol));
+    opt("f-setup", "All", uniq((t) => t.setup));
   }
 
   /* ---------- Filtering, stats, list ---------- */
@@ -295,32 +299,79 @@
       const chart = t.charts && t.charts[0];
       const thumb = chart
         ? '<img class="thumb" alt="" data-chart="' + esc(chart.id) + '">'
-        : '<span class="thumb none">—</span>';
-      return '<tr tabindex="0" data-id="' + esc(t.id) + '">' +
+        : '<span class="thumb none" title="No chart">—</span>';
+      const dir = (t.direction || "").toLowerCase();
+      return '<tr tabindex="0" data-id="' + esc(t.id) + '" title="Click to review">' +
         "<td>" + thumb + "</td>" +
-        '<td class="name">' + esc(tradeName(t)) + "</td>" +
-        '<td class="mono">' + esc(fmtDate(t.date)) + "</td>" +
-        "<td>" + esc(t.setup || "") + "</td>" +
-        '<td><span class="dir ' + (t.direction || "").toLowerCase() + '">' + esc(t.direction || "") + "</span></td>" +
-        '<td class="mono">' + esc(t.entryTime || "") + "</td>" +
-        '<td class="mono">' + esc(t.result || "") + "</td>" +
-        '<td class="num">' + (r == null ? "" : '<span class="chip ' + oc.toLowerCase() + '">' + esc(fmtR(r)) + "</span>") + "</td>" +
-        "<td>" + esc(t.entryApproach || "") + "</td>" +
-        "<td>" + esc(t.entryType || "") + "</td>" +
-        '<td class="takeaways" title="' + esc(t.takeaways || "") + '">' + esc(t.takeaways || "") + "</td></tr>";
+        '<td><div class="trade-cell"><span class="sym">' + esc(t.symbol || "?") + "<small>T" + esc(t.tradeNo || 1) + "</small></span>" +
+          '<span class="when">' + esc(fmtDate(t.date)) + (t.entryTime ? " · " + esc(t.entryTime) : "") + "</span></div></td>" +
+        "<td>" + (dir ? '<span class="dir-badge ' + dir + '">' + (dir === "long" ? "▲ " : "▼ ") + esc(t.direction) + "</span>" : "") + "</td>" +
+        '<td class="hide-md">' + esc(t.setup || "") + "</td>" +
+        '<td class="num">' + (r == null ? '<span class="muted">–</span>' : '<span class="chip ' + oc.toLowerCase() + '">' + esc(oc === "BE" ? "BE" : fmtR(r)) + "</span>") +
+          (t.result ? '<span class="result-sub">' + esc(t.result) + "</span>" : "") + "</td>" +
+        '<td class="hide-md"><div class="takeaways">' + esc(t.takeaways || "") + "</div></td></tr>";
     });
     $("rows").innerHTML = rows.join("");
     const none = state.trades.length === 0;
+    const noMatch = !none && state.view.length === 0;
     $("empty").hidden = !none;
-    document.querySelector(".table-scroll").hidden = none;
-    $("count").textContent = none ? "" : "Showing " + Math.min(state.shown, state.view.length) + " of " + state.view.length +
-      (state.view.length !== state.trades.length ? " (filtered from " + state.trades.length + ")" : "");
+    $("no-match").hidden = !noMatch;
+    document.querySelector(".table-scroll").hidden = none || noMatch;
+    $("table-foot").hidden = none || noMatch;
+    document.querySelector(".toolbar").hidden = none;
+    $("count").textContent = none ? "" : state.view.length === state.trades.length
+      ? state.trades.length + (state.trades.length === 1 ? " trade" : " trades")
+      : state.view.length + " of " + state.trades.length + " trades";
     $("btn-more").hidden = state.view.length <= state.shown;
+    const active = activeFilterCount();
+    $("filter-count").hidden = active === 0;
+    $("filter-count").textContent = active;
     observeThumbs();
+    renderGuide();
+    // Let other open tools (e.g. Analytics) refresh when trades change
+    const other = ITJ.activeTool && ITJ.activeTool !== "journal" && ITJ.tools.find((x) => x.id === ITJ.activeTool);
+    if (other && other.onShow) other.onShow(ITJ);
+  }
+
+  function activeFilterCount() {
+    return ["f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].filter((id) => $(id).value).length + ($("f-charts").checked ? 1 : 0);
+  }
+  function clearFilters() {
+    ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
+    $("f-charts").checked = false;
+    state.shown = PAGE;
+    render();
+  }
+
+  /* ---------- Getting-started guide & GitHub status ---------- */
+  const ui = { guideHidden: false, reviewed: false, syncCfg: null, pending: 0 };
+  function renderGuide() {
+    const s1 = state.trades.length > 0, s2 = Sync.isConfigured(ui.syncCfg), s3 = ui.reviewed;
+    $("gs-1").classList.toggle("done", s1);
+    $("gs-2").classList.toggle("done", s2);
+    $("gs-3").classList.toggle("done", s3);
+    $("guide").hidden = ui.guideHidden || (s1 && s2 && s3);
+  }
+  async function refreshSyncUI() {
+    try {
+      ui.syncCfg = await Store.getMeta("sync", null);
+      ui.pending = (await Store.getMeta("syncPending", [])).length;
+    } catch (e) { /* storage blocked */ }
+    const pill = $("sync-pill");
+    const on = Sync.isConfigured(ui.syncCfg) && ui.syncCfg.autoSync !== false;
+    pill.classList.toggle("on", on && !ui.pending);
+    pill.classList.toggle("warn", ui.pending > 0);
+    $("sync-text").textContent = ui.pending ? ui.pending + " not saved to GitHub" : on ? "Saving to GitHub" : "GitHub: not connected";
+    pill.title = ui.pending ? "Some trades failed to save to GitHub. Click, then Advanced → Upload all trades."
+      : on ? "Trades are saved to " + ui.syncCfg.owner + "/" + ui.syncCfg.repo + "/data/journal.csv" : "Click to save your trades to a private GitHub repo";
+    $("set-github-state").textContent = on ? "Connected" : "Not connected";
+    $("set-github-state").classList.toggle("ok", on);
+    renderGuide();
   }
 
   /* ---------- Review ---------- */
   function openReview(id) {
+    if (!ui.reviewed) { ui.reviewed = true; Store.setMeta("reviewedOnce", true).catch(() => {}); renderGuide(); }
     state.review = { id, chart: 0 };
     renderReview();
     if (!$("review").open) $("review").showModal();
@@ -435,6 +486,9 @@
     $("ed-confirm").hidden = true;
     updateEditorTitle();
     renderChartList();
+    const t2 = state.editor.trade;
+    $("more-details").open = ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl", "exitTime", "entryApproach", "entryType", "session", "timeframe", "notes"]
+      .some((k) => t2[k] != null && t2[k] !== "");
     if (!$("editor").open) $("editor").showModal();
     if (prefill && prefill._files) addFiles(prefill._files);
   }
@@ -455,9 +509,21 @@
     return t;
   }
 
+  function renderEditorChips() {
+    const sym = $("e-symbol").value.trim().toUpperCase();
+    $("sym-chips").innerHTML = state.lists.symbols.slice(0, 10).map((v) =>
+      '<button type="button" class="chip-btn" data-sym="' + esc(v) + '" aria-pressed="' + (v.toUpperCase() === sym) + '">' + esc(v) + "</button>").join("");
+    const r = $("e-r").value.trim();
+    document.querySelectorAll("#r-chips [data-r]").forEach((b) => b.setAttribute("aria-pressed", String(r !== "" && Number(r) === Number(b.dataset.r))));
+    const tags = $("e-tags").value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+    $("tag-chips").innerHTML = state.lists.tags.slice(0, 12).map((v) =>
+      '<button type="button" class="chip-btn" data-tag="' + esc(v) + '" aria-pressed="' + tags.includes(v.toLowerCase()) + '">' + esc(v) + "</button>").join("");
+  }
+
   function updateEditorTitle() {
     const t = readEditor();
     $("ed-title").textContent = tradeName(t);
+    renderEditorChips();
     const cr = computedR(t), prr = plannedRR(t);
     const parts = [];
     if (cr != null) parts.push("prices give " + fmtR(cr));
@@ -743,7 +809,7 @@
   async function pendingIds() { return new Set(await Store.getMeta("syncPending", [])); }
   async function setPending(set) {
     await Store.setMeta("syncPending", [...set]);
-    $("sync-badge").hidden = set.size === 0;
+    refreshSyncUI();
   }
 
   /** After a local save or delete, write the change to GitHub when auto-save is on. */
@@ -838,25 +904,55 @@
   /* ---------- Events ---------- */
   function bind() {
     $("btn-new").addEventListener("click", () => openEditor(null));
-    $("btn-settings").addEventListener("click", async () => {
+    const openSettings = async (github) => {
       fillListEditors(); updateUsage(); await loadSyncForm(); syncStatus("");
       $("wipe-confirm").hidden = true;
+      if (github) $("set-github").open = true;
       $("settings").showModal();
-    });
-    $("empty").addEventListener("click", (e) => {
+      if (github && !$("s-token").value) $("s-owner").focus();
+    };
+    $("btn-settings").addEventListener("click", () => openSettings(false));
+    $("sync-pill").addEventListener("click", () => openSettings(true));
+    document.querySelector('[data-view="journal"]').addEventListener("click", (e) => {
       const a = e.target.closest("[data-action]");
       if (!a) return;
-      if (a.dataset.action === "new") openEditor(null);
-      if (a.dataset.action === "sample") loadExamples();
+      const act = a.dataset.action;
+      if (act === "new") openEditor(null);
+      if (act === "sample") loadExamples();
+      if (act === "github") openSettings(true);
+      if (act === "clear-filters") clearFilters();
     });
+    $("guide-hide").addEventListener("click", () => { ui.guideHidden = true; Store.setMeta("guideHidden", true).catch(() => {}); renderGuide(); });
+    $("btn-filters").addEventListener("click", () => {
+      const open = $("filter-panel").hidden;
+      $("filter-panel").hidden = !open;
+      $("btn-filters").setAttribute("aria-expanded", String(open));
+    });
+    // Editor quick picks
+    $("sym-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sym]"); if (!b) return;
+      $("e-symbol").value = b.dataset.sym;
+      $("e-symbol").dispatchEvent(new Event("change", { bubbles: true }));
+      updateEditorTitle();
+    });
+    $("r-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-r]"); if (!b) return;
+      $("e-r").value = b.dataset.r;
+      updateEditorTitle();
+    });
+    $("tag-chips").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-tag]"); if (!b) return;
+      const tags = $("e-tags").value.split(",").map((x) => x.trim()).filter(Boolean);
+      const i = tags.findIndex((x) => x.toLowerCase() === b.dataset.tag.toLowerCase());
+      if (i >= 0) tags.splice(i, 1); else tags.push(b.dataset.tag);
+      $("e-tags").value = tags.join(", ");
+      updateEditorTitle();
+    });
+    $("dropzone").addEventListener("click", (e) => { if (!e.target.closest("button")) $("e-files").click(); });
 
     ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to", "f-charts"].forEach((id) =>
       $(id).addEventListener(id === "f-search" ? "input" : "change", () => { state.shown = PAGE; render(); }));
-    $("f-reset").addEventListener("click", () => {
-      ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
-      $("f-charts").checked = false;
-      render();
-    });
+    $("f-reset").addEventListener("click", clearFilters);
     $("btn-more").addEventListener("click", () => { state.shown += PAGE; render(); });
 
     document.querySelector(".journal thead").addEventListener("click", (e) => {
@@ -1024,6 +1120,7 @@
       syncStatus("Checking repository…");
       const repo = await Sync.check(cfg, true);
       await Store.setMeta("sync", cfg);
+      refreshSyncUI();
       syncStatus("Connected to " + repo.full_name + (repo.private ? " (private)" : " (PUBLIC)") + ". Settings saved." +
         (cfg.autoSync ? " New and edited trades will be saved to " + Sync.CSV_PATH + "." : ""), "ok");
     }));
@@ -1043,14 +1140,15 @@
     }));
     ["s-auto", "s-public"].forEach((id) => $(id).addEventListener("change", async () => {
       const cfg = await Store.getMeta("sync", null);
-      if (cfg) { cfg.autoSync = $("s-auto").checked; cfg.allowPublic = $("s-public").checked; await Store.setMeta("sync", cfg); }
+      if (cfg) { cfg.autoSync = $("s-auto").checked; cfg.allowPublic = $("s-public").checked; await Store.setMeta("sync", cfg); refreshSyncUI(); }
     }));
     $("btn-sync-forget").addEventListener("click", async () => {
       const cfg = await Store.getMeta("sync", {});
       delete cfg.token;
       await Store.setMeta("sync", cfg);
       $("s-token").value = "";
-      syncStatus("Token removed from this browser.", "ok");
+      syncStatus("Disconnected. The token was removed from this browser.", "ok");
+      refreshSyncUI();
     });
 
     let resizeT = null;
