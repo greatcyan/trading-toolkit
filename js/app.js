@@ -111,6 +111,7 @@
     refreshDatalists();
     refreshFilterOptions();
     render();
+    pendingIds().then((p) => { $("sync-badge").hidden = p.size === 0; }).catch(() => {});
   }
 
   function mergeListValues() {
@@ -526,6 +527,7 @@
     render();
     toast("Saved " + tradeName(t));
     if ($("review").open) renderReview();
+    autoSync(t, false);
   }
 
   function closeEditor() {
@@ -544,6 +546,7 @@
     refreshFilterOptions();
     render();
     toast("Deleted " + tradeName(t));
+    autoSync(t, true);
   }
 
   /* ---------- Import / export ---------- */
@@ -616,32 +619,6 @@
   }
 
   /* CSV */
-  function parseDelimited(text) {
-    text = text.replace(/^﻿/, "");
-    const firstLine = text.split(/\r?\n/)[0] || "";
-    const counts = { "\t": (firstLine.match(/\t/g) || []).length, ",": (firstLine.match(/,/g) || []).length, ";": (firstLine.match(/;/g) || []).length };
-    const d = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
-    const rows = [];
-    let row = [], field = "", q = false;
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
-      if (q) {
-        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
-        else field += ch;
-      } else if (ch === '"' && field === "") q = true;
-      else if (ch === d) { row.push(field); field = ""; }
-      else if (ch === "\n" || ch === "\r") {
-        if (ch === "\r" && text[i + 1] === "\n") i++;
-        row.push(field); field = "";
-        if (row.some((c) => c.trim() !== "")) rows.push(row);
-        row = [];
-      } else field += ch;
-    }
-    row.push(field);
-    if (row.some((c) => c.trim() !== "")) rows.push(row);
-    return rows;
-  }
-
   const HEADER_MAP = {
     "file name": "name", "file": "name", "name": "name", "trade": "name", "title": "name",
     "date": "date", "trade idea": "setup", "setup": "setup", "result": "result", "result log": "result",
@@ -671,7 +648,18 @@
   }
 
   async function importTable(text) {
-    const rows = parseDelimited(text);
+    const rows = CSV.parse(text);
+    const lower = (rows[0] || []).map((h) => h.trim().toLowerCase());
+    if (lower.includes("id") && lower.includes("updated")) {
+      // A journal.csv written by this app (export or GitHub sync): merge by id, keep newer edits.
+      const incoming = CSV.journalFromCSV(text).map((t) => {
+        const cur = state.trades.find((x) => x.id === t.id);
+        return Object.assign({}, t, { charts: cur ? cur.charts || [] : t.charts.map((c) => ({ id: c.id, caption: c.caption })) });
+      });
+      const r = await mergeTrades(incoming);
+      afterBulk();
+      return { added: r.added, updated: r.updated, skipped: 0 };
+    }
     if (rows.length < 2) throw new Error("Need a header row and at least one trade.");
     const header = rows[0].map((h) => HEADER_MAP[h.trim().toLowerCase().replace(/^[^a-z0-9#&]+/, "")] || null);
     if (!header.includes("name") && !(header.includes("symbol") && header.includes("date"))) {
@@ -717,17 +705,8 @@
   }
 
   function exportCSV() {
-    const cols = [["file name", (t) => tradeName(t)], ["date", (t) => t.date], ["symbol", (t) => t.symbol], ["trade idea", (t) => t.setup],
-      ["result", (t) => t.result], ["r", (t) => rOf(t)], ["key takeaways", (t) => t.takeaways], ["direction", (t) => t.direction],
-      ["entry", (t) => t.entryTime], ["entry approach", (t) => t.entryApproach], ["entry type", (t) => t.entryType],
-      ["session", (t) => t.session], ["timeframe", (t) => t.timeframe], ["exit time", (t) => t.exitTime],
-      ["entry price", (t) => t.entryPrice], ["stop loss", (t) => t.stopPrice], ["take profit", (t) => t.targetPrice],
-      ["exit price", (t) => t.exitPrice], ["size", (t) => t.size], ["p&l", (t) => t.pnl], ["grade", (t) => t.grade],
-      ["tags", (t) => (t.tags || []).join("; ")], ["notes", (t) => t.notes], ["charts", (t) => (t.charts || []).length]];
-    const cell = (v) => { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-    const lines = [cols.map((c) => cell(c[0])).join(",")].concat(
-      sorted(state.trades).map((t) => cols.map((c) => cell(c[1](t))).join(",")));
-    download("trading-journal-" + todayISO() + ".csv", new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+    const text = CSV.journalToCSV(sorted(state.trades).reverse());
+    download("trading-journal-" + todayISO() + ".csv", new Blob([text], { type: "text/csv" }));
   }
 
   /* ---------- Settings panel ---------- */
@@ -752,9 +731,39 @@
     $("s-repo").value = cfg.repo || "";
     $("s-branch").value = cfg.branch || "";
     $("s-token").value = cfg.token || "";
+    $("s-auto").checked = cfg.autoSync !== false;
+    $("s-public").checked = !!cfg.allowPublic;
   }
   function syncFormCfg() {
-    return { owner: $("s-owner").value.trim(), repo: $("s-repo").value.trim(), branch: $("s-branch").value.trim(), token: $("s-token").value.trim() };
+    return { owner: $("s-owner").value.trim(), repo: $("s-repo").value.trim(), branch: $("s-branch").value.trim(), token: $("s-token").value.trim(),
+      autoSync: $("s-auto").checked, allowPublic: $("s-public").checked };
+  }
+
+  /* Trades saved locally but not yet written to GitHub. */
+  async function pendingIds() { return new Set(await Store.getMeta("syncPending", [])); }
+  async function setPending(set) {
+    await Store.setMeta("syncPending", [...set]);
+    $("sync-badge").hidden = set.size === 0;
+  }
+
+  /** After a local save or delete, write the change to GitHub when auto-save is on. */
+  async function autoSync(trade, deleted) {
+    const cfg = await Store.getMeta("sync", null);
+    if (!Sync.isConfigured(cfg) || cfg.autoSync === false) return;
+    const pending = await pendingIds();
+    try {
+      if (deleted) await Sync.deleteTrade(cfg, trade);
+      else {
+        const r = await Sync.saveTrade(cfg, trade, (id) => Store.getChart(id));
+        toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + cfg.repo + "/" + Sync.CSV_PATH);
+      }
+      pending.delete(trade.id);
+    } catch (e) {
+      console.error(e);
+      if (!deleted) pending.add(trade.id);
+      toast("Saved in this browser, but GitHub failed: " + (e.message || e) + ". Use Upload all trades to retry.", 7000);
+    }
+    await setPending(pending);
   }
   function syncStatus(msg, cls) {
     const el = $("sync-status");
@@ -1013,23 +1022,28 @@
     // Sync
     $("btn-sync-save").addEventListener("click", () => withSync(async (cfg) => {
       syncStatus("Checking repository…");
-      const repo = await Sync.check(cfg);
+      const repo = await Sync.check(cfg, true);
       await Store.setMeta("sync", cfg);
-      syncStatus("Connected to " + repo.full_name + " (private). Settings saved.", "ok");
+      syncStatus("Connected to " + repo.full_name + (repo.private ? " (private)" : " (PUBLIC)") + ". Settings saved." +
+        (cfg.autoSync ? " New and edited trades will be saved to " + Sync.CSV_PATH + "." : ""), "ok");
     }));
     $("btn-push").addEventListener("click", () => withSync(async (cfg) => {
       await Store.setMeta("sync", cfg);
-      const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.trades };
-      const r = await Sync.push(cfg, payload, (id) => Store.getChart(id), (m) => syncStatus(m));
-      syncStatus("Pushed " + r.trades + " trades and " + r.uploaded + " new charts to " + cfg.repo + "@" + r.branch + ".", "ok");
+      const r = await Sync.pushAll(cfg, state.trades, (id) => Store.getChart(id), (m) => syncStatus(m));
+      await setPending(new Set());
+      syncStatus("Done: " + r.added + " added, " + r.updated + " updated, " + r.uploaded + " charts uploaded. " +
+        Sync.CSV_PATH + " now has " + r.total + " trades.", "ok");
     }));
     $("btn-pull").addEventListener("click", () => withSync(async (cfg) => {
       await Store.setMeta("sync", cfg);
       const r = await Sync.pull(cfg, (id) => Store.hasChart(id), (rec) => Store.putChart(rec), (m) => syncStatus(m));
-      const res = await mergeTrades(r.payload.trades || []);
-      if (r.payload.lists) { state.lists = mergeLists(state.lists, r.payload.lists); await Store.setMeta("lists", state.lists); }
+      const res = await mergeTrades(r.trades);
       afterBulk();
-      syncStatus("Pulled: " + res.added + " new, " + res.updated + " updated, " + r.downloaded + " charts downloaded.", "ok");
+      syncStatus("Downloaded: " + res.added + " new, " + res.updated + " updated, " + r.downloaded + " charts.", "ok");
+    }));
+    ["s-auto", "s-public"].forEach((id) => $(id).addEventListener("change", async () => {
+      const cfg = await Store.getMeta("sync", null);
+      if (cfg) { cfg.autoSync = $("s-auto").checked; cfg.allowPublic = $("s-public").checked; await Store.setMeta("sync", cfg); }
     }));
     $("btn-sync-forget").addEventListener("click", async () => {
       const cfg = await Store.getMeta("sync", {});

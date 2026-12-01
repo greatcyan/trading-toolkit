@@ -249,6 +249,9 @@ dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; min-width: 0; overflow
 .tool-grid { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 16px; align-items: start; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 
+.dot-badge { width: 8px; height: 8px; border-radius: 50%; background: var(--loss); display: inline-block; }
+.sync-line { font-size: 0.8rem; color: var(--muted); }
+
 /* Toast */
 .toast { position: fixed; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 9px 16px; border-radius: 8px; z-index: 200; font-weight: 500; box-shadow: var(--shadow); max-width: calc(100vw - 32px); }
 

@@ -28,8 +28,14 @@ This repo is **public**, but your trades are not in it.
 - Use **Data & settings → Export backup** regularly. The backup is one `.json` file that includes your chart images, and **Restore backup** brings it back on any device or browser.
 - Clearing site data in your browser deletes the journal, so keep backups.
 
-### Optional: private GitHub sync
-To keep data in sync across devices, create a **separate private repo** (for example `trading-journal-data`) and a [fine-grained token](https://github.com/settings/personal-access-tokens/new) that has *Contents: Read and write* on that repo only. Enter both under **Data & settings → Private GitHub sync**. The app refuses to sync to a public repo. The token stays in your browser.
+### Optional: save trades to GitHub as CSV
+Each time you click **Save trade**, the app can also write the trade to `data/journal.csv` in a GitHub repo you choose. New trades are appended as rows. Editing a trade updates its row, and deleting a trade removes it. Chart images go in `data/charts/`, and the `charts` column links each row to its images. The CSV uses the Obsidian journal columns first, so it opens straight in Excel or Power BI.
+
+1. Create a **separate private repo** (for example `trading-journal-data`). Don't use this public repo, or anyone can read your trades.
+2. Create a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with *Contents: Read and write* on that repo only.
+3. Enter the owner, repo and token under **Data & settings → Save to GitHub as CSV**, then click **Save & test**.
+
+**Upload all trades** sends everything in this browser and keeps rows that are already in the CSV. **Download from GitHub** loads the CSV and charts into another browser or device. If an automatic save fails, the trade stays in your browser, and a red dot on *Data & settings* tells you to upload it again. The token is stored only in your browser. By default the app refuses to sync to a public repo.
 
 ## Run locally
 Open `index.html` in a browser, or run `python -m http.server` in this folder and go to http://localhost:8000. Data saved under `file://` and data saved under `localhost` or the Pages URL are kept separately by the browser.
@@ -59,7 +65,8 @@ index.html                 app shell + journal markup
 css/styles.css             theme tokens (light/dark) and components
 js/core.js                 tool registry, tabs, routing, helpers
 js/store.js                IndexedDB storage
-js/sync.js                 optional private GitHub sync
+js/csv.js                  CSV parse/write (journal.csv format)
+js/sync.js                 optional GitHub CSV sync
 js/app.js                  journal tool
 js/tools/rr-calculator.js  risk/reward tool
 ```

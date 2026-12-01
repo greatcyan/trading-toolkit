@@ -19,7 +19,7 @@
     </div>
     <nav class="tabs" id="tabs" aria-label="Tools"></nav>
     <div class="top-actions" data-for="journal">
-      <button class="btn ghost" id="btn-settings" type="button" title="Data, backup and settings">Data &amp; settings</button>
+      <button class="btn ghost" id="btn-settings" type="button" title="Data, backup and settings">Data &amp; settings<span class="dot-badge" id="sync-badge" hidden title="Some trades are not saved to GitHub yet"></span></button>
       <button class="btn primary" id="btn-new" type="button" title="New trade (N)">+ New trade</button>
     </div>
   </div>
@@ -233,7 +233,7 @@
   <div class="form-body">
     <section class="panel">
       <h3>Where your data lives</h3>
-      <p>Trades and charts are stored only in <b>this browser</b> on this device (IndexedDB). Nothing is uploaded unless you turn on private sync below. Export a backup regularly.</p>
+      <p>Trades and charts are always stored in <b>this browser</b> (IndexedDB). They're copied to GitHub only if you set up <b>Save to GitHub as CSV</b> below. Export a backup regularly either way.</p>
       <p class="muted small" id="storage-usage"></p>
       <div class="row">
         <button class="btn primary" type="button" id="btn-export">Export backup (.json)</button>
@@ -254,18 +254,23 @@
     </section>
 
     <section class="panel">
-      <h3>Private GitHub sync <span class="pill">optional</span></h3>
-      <p class="warn"><b>Use a separate private repository.</b> Never point this at the public repo that hosts this app, or your trades and charts become public. Create an empty private repo such as <span class="mono">index-trading-journal-data</span> and a fine-grained token with <i>Contents: read and write</i> on that repo only.</p>
+      <h3>Save to GitHub as CSV <span class="pill">optional</span></h3>
+      <p>Each trade you save is added to <span class="mono">data/journal.csv</span> in a GitHub repo you choose, and its charts go in <span class="mono">data/charts/</span>. Editing a trade updates its row, and deleting it removes the row. The CSV opens in Excel and uses the same columns as your Obsidian journal.</p>
+      <p class="warn"><b>Use a separate private repo</b>, such as <span class="mono">trading-journal-data</span>. Don't use the public repo that hosts this app, or anyone can read your trades. Create a <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">fine-grained token</a> with <i>Contents: Read and write</i> on that repo only.</p>
       <div class="grid g3">
         <label>Owner<input id="s-owner" autocomplete="off" placeholder="your-github-user"></label>
-        <label>Private data repo<input id="s-repo" autocomplete="off" placeholder="index-trading-journal-data"></label>
+        <label>Data repo<input id="s-repo" autocomplete="off" placeholder="trading-journal-data"></label>
         <label>Branch<input id="s-branch" autocomplete="off" placeholder="main"></label>
       </div>
       <label>Fine-grained token <span class="hint">kept in this browser only</span><input id="s-token" type="password" autocomplete="off"></label>
       <div class="row">
-        <button class="btn ghost" type="button" id="btn-sync-save">Save &amp; test</button>
-        <button class="btn ghost" type="button" id="btn-push">Push to GitHub</button>
-        <button class="btn ghost" type="button" id="btn-pull">Pull from GitHub</button>
+        <label class="check"><input type="checkbox" id="s-auto" checked> Save each trade to GitHub when I click Save trade</label>
+        <label class="check"><input type="checkbox" id="s-public"> Allow a public repo</label>
+      </div>
+      <div class="row">
+        <button class="btn primary" type="button" id="btn-sync-save">Save &amp; test</button>
+        <button class="btn ghost" type="button" id="btn-push">Upload all trades</button>
+        <button class="btn ghost" type="button" id="btn-pull">Download from GitHub</button>
         <button class="btn ghost danger" type="button" id="btn-sync-forget">Forget token</button>
       </div>
       <p class="small" id="sync-status"></p>
@@ -305,6 +310,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/csv.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/core.js"></script>

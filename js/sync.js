@@ -1,40 +1,37 @@
-/* Optional sync to a PRIVATE GitHub repository via the REST Contents API.
+/* Optional sync to a GitHub repository through the REST Contents API.
    Layout in the data repo:
-     data/journal.json          trades + pick lists
-     data/charts/<chartId>.<ext> chart images
-   Safety: every push/pull first checks the repo is private and refuses otherwise. */
+     data/journal.csv             one row per trade (new trades are appended, edits update their row)
+     data/charts/<chartId>.<ext>  chart images referenced from the "charts" column
+   Safety: refuses public repos unless cfg.allowPublic is set. */
 (function () {
   "use strict";
   const API = "https://api.github.com";
-  const JOURNAL_PATH = "data/journal.json";
-
-  function headers(cfg, accept) {
-    return {
-      Authorization: "Bearer " + cfg.token,
-      Accept: accept || "application/vnd.github+json",
-      "X-GitHub-Api-Version": "2022-11-28",
-    };
-  }
+  const CSV_PATH = "data/journal.csv";
+  const EXT = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif" };
+  const MIME = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif" };
 
   async function gh(cfg, path, opts) {
     opts = opts || {};
-    const res = await fetch(API + path, {
-      method: opts.method || "GET",
-      headers: Object.assign(headers(cfg, opts.accept), opts.body ? { "Content-Type": "application/json" } : {}),
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
-    });
-    if (opts.allow && opts.allow.includes(res.status)) return { status: res.status, res };
+    const headers = {
+      Authorization: "Bearer " + cfg.token,
+      Accept: opts.accept || "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    };
+    if (opts.body) headers["Content-Type"] = "application/json";
+    const res = await fetch(API + path, { method: opts.method || "GET", headers, body: opts.body ? JSON.stringify(opts.body) : undefined, cache: "no-store" });
+    if (opts.allow && opts.allow.includes(res.status)) return res;
     if (!res.ok) {
       let msg = res.status + " " + res.statusText;
       try { const j = await res.json(); if (j.message) msg = j.message + " (" + res.status + ")"; } catch (e) { /* ignore */ }
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
-    return { status: res.status, res };
+    return res;
   }
 
-  function repoPath(cfg) {
-    return "/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo);
-  }
+  const repoPath = (cfg) => "/repos/" + encodeURIComponent(cfg.owner) + "/" + encodeURIComponent(cfg.repo);
+  const contentPath = (cfg, path) => repoPath(cfg) + "/contents/" + path.split("/").map(encodeURIComponent).join("/");
 
   function blobToBase64(blob) {
     return new Promise((resolve, reject) => {
@@ -44,7 +41,6 @@
       r.readAsDataURL(blob);
     });
   }
-
   function utf8ToBase64(str) {
     const bytes = new TextEncoder().encode(str);
     let bin = "";
@@ -52,103 +48,173 @@
     return btoa(bin);
   }
 
-  function extFor(type) {
-    return ({ "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif" })[type] || "img";
-  }
+  const checked = new Map(); // "owner/repo" -> repo info, cached for this page load
 
   const Sync = {
-    isConfigured(cfg) {
-      return !!(cfg && cfg.owner && cfg.repo && cfg.token);
-    },
+    CSV_PATH,
+    isConfigured: (cfg) => !!(cfg && cfg.owner && cfg.repo && cfg.token),
 
-    /** Returns repo info; throws if the repo is public. */
-    async check(cfg) {
+    async check(cfg, fresh) {
       if (!Sync.isConfigured(cfg)) throw new Error("Fill in owner, repo and token first.");
-      const { res } = await gh(cfg, repoPath(cfg));
-      const repo = await res.json();
-      if (!repo.private) {
-        throw new Error("Refusing to sync: " + repo.full_name + " is PUBLIC. Use a private repository for your trade data.");
+      const key = cfg.owner + "/" + cfg.repo;
+      if (!fresh && checked.has(key)) return checked.get(key);
+      const repo = await (await gh(cfg, repoPath(cfg))).json();
+      if (!repo.private && !cfg.allowPublic) {
+        throw new Error(repo.full_name + " is PUBLIC, so anyone could read your trades. Use a private repo, or tick \"Allow a public repo\".");
       }
+      if (repo.permissions && !repo.permissions.push) throw new Error("This token can read " + repo.full_name + " but cannot write to it.");
+      checked.set(key, repo);
       return repo;
     },
 
-    async remotePaths(cfg, branch) {
-      const r = await gh(cfg, repoPath(cfg) + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", { allow: [404, 409] });
-      if (r.status === 404 || r.status === 409) return { empty: true, paths: new Map() };
-      const tree = await r.res.json();
-      const paths = new Map();
-      (tree.tree || []).forEach((n) => { if (n.type === "blob") paths.set(n.path, n.sha); });
-      return { empty: false, paths };
+    branchOf: (cfg, repo) => cfg.branch || repo.default_branch || "main",
+
+    async chartPaths(cfg, branch) {
+      const res = await gh(cfg, repoPath(cfg) + "/git/trees/" + encodeURIComponent(branch) + "?recursive=1", { allow: [404, 409] });
+      const map = new Map();
+      if (res.status === 404 || res.status === 409) return map; // empty repo or branch not created yet
+      const tree = await res.json();
+      (tree.tree || []).forEach((f) => {
+        if (f.type === "blob" && f.path.startsWith("data/charts/")) map.set(f.path.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), f.path);
+      });
+      return map;
     },
 
-    async putFile(cfg, branch, path, base64, sha, message, emptyRepo) {
+    async readCSV(cfg, branch) {
+      const res = await gh(cfg, contentPath(cfg, CSV_PATH) + "?ref=" + encodeURIComponent(branch), { allow: [404] });
+      if (res.status === 404) return { trades: [], sha: null, exists: false };
+      const meta = await res.json();
+      let text;
+      if (meta.content && meta.encoding === "base64") {
+        const bin = atob(meta.content.replace(/\n/g, ""));
+        text = new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+      } else {
+        // Files over 1 MB come back without content; fetch the raw bytes instead.
+        const raw = await gh(cfg, contentPath(cfg, CSV_PATH) + "?ref=" + encodeURIComponent(branch), { accept: "application/vnd.github.raw" });
+        text = await raw.text();
+      }
+      return { trades: CSV.journalFromCSV(text), sha: meta.sha, exists: true };
+    },
+
+    async putFile(cfg, branch, path, base64, sha, message, repo) {
       const body = { message, content: base64 };
       if (sha) body.sha = sha;
-      if (!emptyRepo) body.branch = branch;
-      await gh(cfg, repoPath(cfg) + "/contents/" + path.split("/").map(encodeURIComponent).join("/"), { method: "PUT", body });
+      if (repo.size !== 0 || repo._hasCommits) body.branch = branch;
+      await gh(cfg, contentPath(cfg, path), { method: "PUT", body });
+      repo._hasCommits = true;
     },
 
-    async getRaw(cfg, branch, path) {
-      const r = await gh(cfg, repoPath(cfg) + "/contents/" + path.split("/").map(encodeURIComponent).join("/") + "?ref=" + encodeURIComponent(branch),
-        { accept: "application/vnd.github.raw", allow: [404] });
-      if (r.status === 404) return null;
-      return r.res;
-    },
-
-    /** Upload new charts, then the journal file. onProgress(text). */
-    async push(cfg, payload, getChart, onProgress) {
-      const repo = await Sync.check(cfg);
-      const branch = cfg.branch || repo.default_branch || "main";
-      const { empty, paths } = await Sync.remotePaths(cfg, branch);
-      let emptyRepo = empty && repo.size === 0;
-
-      const chartRefs = [];
-      payload.trades.forEach((t) => (t.charts || []).forEach((c) => chartRefs.push(c)));
+    async uploadCharts(cfg, branch, repo, trades, getChart, existing, onProgress) {
+      const paths = new Map();
       let uploaded = 0;
-      for (const c of chartRefs) {
-        const rec = await getChart(c.id);
-        if (!rec) continue;
-        const path = "data/charts/" + c.id + "." + extFor(rec.type);
-        if (paths.has(path)) continue;
-        onProgress && onProgress("Uploading chart " + (uploaded + 1) + "…");
-        await Sync.putFile(cfg, branch, path, await blobToBase64(rec.blob), null, "Add chart " + c.id, emptyRepo);
-        emptyRepo = false;
-        uploaded++;
-      }
-      onProgress && onProgress("Saving journal…");
-      const json = JSON.stringify(payload, null, 1);
-      await Sync.putFile(cfg, branch, JOURNAL_PATH, utf8ToBase64(json), paths.get(JOURNAL_PATH) || null,
-        "Update journal (" + payload.trades.length + " trades)", emptyRepo);
-      return { uploaded, trades: payload.trades.length, branch };
-    },
-
-    /** Download the journal and any charts missing locally. */
-    async pull(cfg, hasChart, putChart, onProgress) {
-      const repo = await Sync.check(cfg);
-      const branch = cfg.branch || repo.default_branch || "main";
-      const res = await Sync.getRaw(cfg, branch, JOURNAL_PATH);
-      if (!res) throw new Error("No " + JOURNAL_PATH + " in " + repo.full_name + " yet. Push first.");
-      const payload = await res.json();
-      const { paths } = await Sync.remotePaths(cfg, branch);
-      let downloaded = 0;
-      for (const t of payload.trades || []) {
+      for (const t of trades) {
         for (const c of t.charts || []) {
-          if (await hasChart(c.id)) continue;
-          const path = [...paths.keys()].find((p) => p.startsWith("data/charts/" + c.id + "."));
-          if (!path) continue;
-          onProgress && onProgress("Downloading chart " + (downloaded + 1) + "…");
-          const r = await Sync.getRaw(cfg, branch, path);
-          if (!r) continue;
-          const blob = await r.blob();
-          const ext = path.split(".").pop();
-          const type = ({ webp: "image/webp", png: "image/png", jpg: "image/jpeg", gif: "image/gif" })[ext] || blob.type;
-          await putChart({ id: c.id, blob: new Blob([blob], { type }), type, created: Date.now() });
-          downloaded++;
+          if (existing.has(c.id)) { paths.set(c.id, existing.get(c.id)); continue; }
+          const rec = await getChart(c.id);
+          if (!rec) continue;
+          const path = "data/charts/" + c.id + "." + (EXT[rec.type] || "png");
+          onProgress && onProgress("Uploading chart " + (uploaded + 1) + "…");
+          await Sync.putFile(cfg, branch, path, await blobToBase64(rec.blob), null, "Add chart for " + tradeLabel(t), repo);
+          existing.set(c.id, path);
+          paths.set(c.id, path);
+          uploaded++;
         }
       }
-      return { payload, downloaded };
+      return { paths, uploaded };
+    },
+
+    /** Read the remote CSV, apply change(remoteTrades) -> trades, write it back. Retries once on a conflict. */
+    async updateCSV(cfg, branch, repo, chartPathMap, change, message) {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const remote = await Sync.readCSV(cfg, branch);
+        const next = change(remote.trades);
+        if (!next) return { trades: remote.trades.length, unchanged: true };
+        next.sort((a, b) => ((a.date || "") + (a.entryTime || "") + (a.tradeNo || 0) < (b.date || "") + (b.entryTime || "") + (b.tradeNo || 0) ? -1 : 1));
+        const text = CSV.journalToCSV(next, { chartPath: (c) => chartPathMap.get(c.id) || c.path || "data/charts/" + c.id + ".webp" });
+        try {
+          await Sync.putFile(cfg, branch, CSV_PATH, utf8ToBase64(text), remote.sha, typeof message === "function" ? message() : message, repo);
+          return { trades: next.length };
+        } catch (e) {
+          if (attempt === 0 && (e.status === 409 || e.status === 422)) continue;
+          throw e;
+        }
+      }
+    },
+
+    /** Save one trade: upload its new charts and add or update its row. */
+    async saveTrade(cfg, trade, getChart) {
+      const repo = await Sync.check(cfg);
+      const branch = Sync.branchOf(cfg, repo);
+      const existing = await Sync.chartPaths(cfg, branch);
+      const { paths } = await Sync.uploadCharts(cfg, branch, repo, [trade], getChart, existing);
+      let isNew = true;
+      const r = await Sync.updateCSV(cfg, branch, repo, paths, (rows) => {
+        const i = rows.findIndex((x) => x.id === trade.id);
+        isNew = i < 0;
+        if (i >= 0) rows[i] = trade; else rows.push(trade);
+        return rows;
+      }, () => (isNew ? "Add " : "Update ") + tradeLabel(trade));
+      return Object.assign({ isNew }, r);
+    },
+
+    /** Remove one trade's row (chart files are left in the repo's history). */
+    async deleteTrade(cfg, trade) {
+      const repo = await Sync.check(cfg);
+      const branch = Sync.branchOf(cfg, repo);
+      return Sync.updateCSV(cfg, branch, repo, new Map(), (rows) => {
+        const next = rows.filter((x) => x.id !== trade.id);
+        return next.length === rows.length ? null : next;
+      }, "Remove " + tradeLabel(trade));
+    },
+
+    /** Upload everything local. Remote rows that are not in this browser are kept. */
+    async pushAll(cfg, trades, getChart, onProgress) {
+      const repo = await Sync.check(cfg, true);
+      const branch = Sync.branchOf(cfg, repo);
+      onProgress && onProgress("Checking charts already in the repo…");
+      const existing = await Sync.chartPaths(cfg, branch);
+      const { paths, uploaded } = await Sync.uploadCharts(cfg, branch, repo, trades, getChart, existing, onProgress);
+      onProgress && onProgress("Saving " + CSV_PATH + "…");
+      let added = 0, updated = 0;
+      const r = await Sync.updateCSV(cfg, branch, repo, paths, (rows) => {
+        const byId = new Map(rows.map((x) => [x.id, x]));
+        trades.forEach((t) => {
+          const cur = byId.get(t.id);
+          if (!cur) { added++; byId.set(t.id, t); }
+          else if ((t.updatedAt || 0) >= (cur.updatedAt || 0)) { updated++; byId.set(t.id, t); }
+        });
+        return [...byId.values()];
+      }, "Sync journal from browser");
+      return { uploaded, added, updated, total: r.trades, branch };
+    },
+
+    /** Download the CSV and any charts this browser doesn't have. */
+    async pull(cfg, hasChart, putChart, onProgress) {
+      const repo = await Sync.check(cfg, true);
+      const branch = Sync.branchOf(cfg, repo);
+      const remote = await Sync.readCSV(cfg, branch);
+      if (!remote.exists) throw new Error("No " + CSV_PATH + " in " + repo.full_name + " yet. Push first.");
+      let downloaded = 0;
+      for (const t of remote.trades) {
+        for (const c of t.charts) {
+          if (!c.path || (await hasChart(c.id))) continue;
+          onProgress && onProgress("Downloading chart " + (downloaded + 1) + "…");
+          const res = await gh(cfg, contentPath(cfg, c.path) + "?ref=" + encodeURIComponent(branch), { accept: "application/vnd.github.raw", allow: [404] });
+          if (res.status === 404) continue;
+          const type = MIME[c.path.split(".").pop().toLowerCase()] || "image/png";
+          const blob = new Blob([await res.arrayBuffer()], { type });
+          await putChart({ id: c.id, blob, type, created: Date.now() });
+          downloaded++;
+        }
+        t.charts = t.charts.map((c) => ({ id: c.id, caption: c.caption }));
+      }
+      return { trades: remote.trades, downloaded };
     },
   };
+
+  function tradeLabel(t) {
+    return (t.symbol || "?") + " - " + String(t.date || "").replace(/-/g, "") + " T" + (t.tradeNo || 1);
+  }
 
   window.Sync = Sync;
 })();
