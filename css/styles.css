@@ -386,3 +386,7 @@ details.set > summary, details.more > summary { list-style: none; }
 details.set > summary::-webkit-details-marker, details.more > summary::-webkit-details-marker { display: none; }
 details.set > summary::after, details.more > summary::after { content: "▸"; margin-left: auto; color: var(--muted); font-size: 0.9rem; }
 details.set[open] > summary::after, details.more[open] > summary::after { content: "▾"; }
+.theme-btn { gap: 6px; }
+.theme-btn svg { display: none; }
+.theme-btn[data-mode="system"] .ic-system, .theme-btn:not([data-mode]) .ic-system,
+.theme-btn[data-mode="light"] .ic-light, .theme-btn[data-mode="dark"] .ic-dark { display: block; }

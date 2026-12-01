@@ -9,7 +9,7 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 ### Journal
 - Log trades in the same format as the Obsidian journal: `US100 - 20261127 T1`, trade idea, result log, R, key takeaways, direction, entry time, entry approach, entry type.
 - Extra fields: session, timeframe, entry, stop, target and exit prices, size, P&L, execution grade (A to D) and mistake tags.
-- A **Getting started** guide on first use, and a GitHub status pill in the header.
+- A **Getting started** guide on first use, a GitHub status pill in the header, and a theme button (System → Light → Dark, remembered per browser).
 - **Charts:** drag and drop, browse, or paste a screenshot with **Ctrl+V** (pasting on the journal page starts a new trade).
 - The trade form takes four short steps (Chart, Trade, Result, Lessons), with quick-pick symbols, R buttons (−1R … +3R) and mistake tags. Prices and other optional fields are under *More details*. Add several charts per trade with captions. The first one is the main chart.
 - **Review:** click any row to open the chart next to the trade details. Click the chart to see it full screen, then zoom with +/− or Ctrl+scroll and drag to pan. Use ← / → to move between trades and **E** to edit.

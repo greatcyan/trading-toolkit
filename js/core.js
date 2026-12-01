@@ -83,9 +83,34 @@
     if (location.hash.slice(1) === id) route(); else location.hash = id;
   }
 
+  /* Theme: system → light → dark, remembered in this browser. */
+  const THEMES = ["system", "light", "dark"];
+  function getTheme() { try { return localStorage.getItem("tt.theme") || "system"; } catch (e) { return "system"; } }
+  function applyTheme(t) {
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+    else delete document.documentElement.dataset.theme;
+    const btn = document.getElementById("btn-theme");
+    if (btn) {
+      btn.dataset.mode = t;
+      const name = t[0].toUpperCase() + t.slice(1);
+      btn.title = "Theme: " + name + " (click to change)";
+      btn.setAttribute("aria-label", "Theme: " + name + ". Click to change.");
+      btn.querySelector(".theme-label").textContent = name;
+    }
+  }
+  function cycleTheme() {
+    const next = THEMES[(THEMES.indexOf(getTheme()) + 1) % THEMES.length];
+    try { localStorage.setItem("tt.theme", next); } catch (e) { /* not saved, still applied */ }
+    applyTheme(next);
+    toast("Theme: " + next[0].toUpperCase() + next.slice(1) + (next === "system" ? " (follows your device)" : ""));
+  }
+
   function start() {
     if (started) return;
     started = true;
+    applyTheme(getTheme());
+    const tb = document.getElementById("btn-theme");
+    if (tb) tb.addEventListener("click", cycleTheme);
     tools.forEach(mountTool);
     renderTabs();
     window.addEventListener("hashchange", route);
