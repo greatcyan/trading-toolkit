@@ -1,0 +1,5 @@
+# Never commit personal trade data to this public repo
+*backup*.json
+trading-journal-*.csv
+data/
+.DS_Store

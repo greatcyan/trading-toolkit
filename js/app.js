@@ -1,0 +1,1060 @@
+/* Journal tool: trade list, stats, editor with chart uploads, review panel, data import/export and sync. */
+(function () {
+  "use strict";
+  const { esc, toast, fmtR, fmtNum } = ITJ;
+  const $ = (id) => document.getElementById(id);
+
+  const DEFAULT_LISTS = {
+    symbols: ["US100", "US30", "US500", "GER40", "HK50"],
+    setups: ["OR Swing Continuation Setup", "IR Swing Continuation Setup"],
+    approaches: ["Transition", "Semi-Aggressive", "Aggressive", "Conservative"],
+    types: ["Level Re-break Entry", "Swing Confirmation"],
+    sessions: ["Asia", "EU Open", "US Open", "US Session"],
+    tags: ["Late entry", "Early exit", "Missed partial", "Forced trade", "Moved stop", "FOMO", "Revenge trade"],
+  };
+  const PAGE = 150;
+
+  const state = {
+    trades: [],
+    lists: JSON.parse(JSON.stringify(DEFAULT_LISTS)),
+    sort: { key: "date", dir: -1 },
+    view: [],
+    shown: PAGE,
+    review: { id: null, chart: 0 },
+    editor: null, // { trade, charts:[{id, caption, blob?, url, isNew}], removed:[] }
+  };
+
+  /* ---------- Helpers ---------- */
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const num = (v) => (v === "" || v == null || !isFinite(Number(v)) ? null : Number(v));
+  const todayISO = () => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+
+  function tradeName(t) {
+    return (t.symbol || "?") + " - " + String(t.date || "").replace(/-/g, "") + " T" + (t.tradeNo || 1);
+  }
+
+  function computedR(t) {
+    const e = num(t.entryPrice), s = num(t.stopPrice), x = num(t.exitPrice);
+    if (e == null || s == null || x == null || !t.direction) return null;
+    const long = t.direction === "Long";
+    const risk = long ? e - s : s - e;
+    if (risk <= 0) return null;
+    return Math.round(((long ? x - e : e - x) / risk) * 100) / 100;
+  }
+  function plannedRR(t) {
+    const e = num(t.entryPrice), s = num(t.stopPrice), tp = num(t.targetPrice);
+    if (e == null || s == null || tp == null) return null;
+    const risk = Math.abs(e - s);
+    return risk > 0 ? Math.round((Math.abs(tp - e) / risk) * 100) / 100 : null;
+  }
+  const rOf = (t) => (num(t.r) != null ? num(t.r) : computedR(t));
+  function outcome(t) {
+    const r = rOf(t);
+    if (r == null) return "";
+    return r > 0.05 ? "Win" : r < -0.05 ? "Loss" : "BE";
+  }
+  const sortKey = (t) => (t.date || "") + " " + (t.entryTime || "99:99") + " " + String(t.tradeNo || 0).padStart(3, "0");
+
+  function fmtDate(iso, long) {
+    if (!iso) return "–";
+    const [y, m, d] = iso.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString(undefined, long ? { weekday: "short", year: "numeric", month: "short", day: "numeric" } : { year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+
+  /* ---------- Chart object URLs (cached) ---------- */
+  const urlCache = new Map();
+  async function chartURL(id) {
+    if (urlCache.has(id)) return urlCache.get(id);
+    const rec = await Store.getChart(id);
+    if (!rec) return null;
+    const url = URL.createObjectURL(rec.blob);
+    urlCache.set(id, url);
+    return url;
+  }
+  function dropURL(id) {
+    if (urlCache.has(id)) { URL.revokeObjectURL(urlCache.get(id)); urlCache.delete(id); }
+  }
+
+  /** Resize to max 2400px wide and re-encode as WebP (falls back to original). */
+  async function processImage(file) {
+    const MAX = 2400;
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, MAX / bmp.width);
+      const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+      const canvas = document.createElement("canvas");
+      canvas.width = w; canvas.height = h;
+      canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
+      if (bmp.close) bmp.close();
+      const blob = await new Promise((res) => canvas.toBlob(res, "image/webp", 0.9));
+      if (blob && blob.type === "image/webp" && (blob.size < file.size || scale < 1)) return { blob, type: "image/webp", w, h };
+      return { blob: file, type: file.type || "image/png", w, h };
+    } catch (e) {
+      return { blob: file, type: file.type || "image/png" };
+    }
+  }
+
+  /* ---------- Load / save ---------- */
+  async function load() {
+    try {
+      state.trades = await Store.allTrades();
+      const lists = await Store.getMeta("lists", null);
+      if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
+    } catch (e) {
+      console.error(e);
+      toast("This browser blocked local storage. Trades can't be saved here.", 6000);
+    }
+    refreshDatalists();
+    refreshFilterOptions();
+    render();
+  }
+
+  function mergeListValues() {
+    let changed = false;
+    const add = (key, v) => {
+      v = (v || "").trim();
+      if (v && !state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) { state.lists[key].push(v); changed = true; }
+    };
+    state.trades.forEach((t) => {
+      add("symbols", t.symbol); add("setups", t.setup); add("approaches", t.entryApproach);
+      add("types", t.entryType); add("sessions", t.session); (t.tags || []).forEach((g) => add("tags", g));
+    });
+    if (changed) Store.setMeta("lists", state.lists).catch(() => {});
+    return changed;
+  }
+
+  function refreshDatalists() {
+    mergeListValues();
+    const fill = (id, arr) => { $(id).innerHTML = arr.map((v) => '<option value="' + esc(v) + '"></option>').join(""); };
+    fill("dl-symbols", state.lists.symbols);
+    fill("dl-setups", state.lists.setups);
+    fill("dl-approaches", state.lists.approaches);
+    fill("dl-types", state.lists.types);
+    fill("dl-sessions", state.lists.sessions);
+    fill("dl-tags", state.lists.tags);
+  }
+
+  function refreshFilterOptions() {
+    const opt = (sel, label, values) => {
+      const cur = $(sel).value;
+      $(sel).innerHTML = '<option value="">' + esc(label) + "</option>" + values.map((v) => "<option>" + esc(v) + "</option>").join("");
+      if (values.includes(cur)) $(sel).value = cur;
+    };
+    const uniq = (f) => [...new Set(state.trades.map(f).filter(Boolean))].sort();
+    opt("f-symbol", "All symbols", uniq((t) => t.symbol));
+    opt("f-setup", "All trade ideas", uniq((t) => t.setup));
+  }
+
+  /* ---------- Filtering, stats, list ---------- */
+  function filtered() {
+    const q = $("f-search").value.trim().toLowerCase();
+    const sym = $("f-symbol").value, setup = $("f-setup").value, dir = $("f-direction").value, out = $("f-outcome").value;
+    const from = $("f-from").value, to = $("f-to").value, withCharts = $("f-charts").checked;
+    return state.trades.filter((t) => {
+      if (sym && t.symbol !== sym) return false;
+      if (setup && t.setup !== setup) return false;
+      if (dir && t.direction !== dir) return false;
+      if (out && outcome(t) !== out) return false;
+      if (from && (t.date || "") < from) return false;
+      if (to && (t.date || "") > to) return false;
+      if (withCharts && !(t.charts && t.charts.length)) return false;
+      if (q) {
+        const hay = [tradeName(t), t.setup, t.result, t.takeaways, t.notes, t.entryApproach, t.entryType, t.session, (t.tags || []).join(" ")].join(" ").toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function sorted(list) {
+    const { key, dir } = state.sort;
+    const val = (t) => {
+      switch (key) {
+        case "date": return sortKey(t);
+        case "name": return tradeName(t);
+        case "r": { const r = rOf(t); return r == null ? -Infinity : r; }
+        default: return (t[key] || "").toString().toLowerCase();
+      }
+    };
+    return list.slice().sort((a, b) => {
+      const va = val(a), vb = val(b);
+      return (va < vb ? -1 : va > vb ? 1 : 0) * dir;
+    });
+  }
+
+  function computeStats(list) {
+    const chron = list.slice().sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+    let wins = 0, losses = 0, be = 0, net = 0, gross = 0, grossLoss = 0, counted = 0;
+    let peak = 0, maxDD = 0, cum = 0;
+    const curve = [];
+    chron.forEach((t) => {
+      const r = rOf(t);
+      if (r == null) return;
+      counted++;
+      net += r; cum += r;
+      if (r > 0.05) { wins++; gross += r; } else if (r < -0.05) { losses++; grossLoss += -r; } else be++;
+      peak = Math.max(peak, cum);
+      maxDD = Math.max(maxDD, peak - cum);
+      curve.push({ t, cum });
+    });
+    return {
+      total: list.length, counted, wins, losses, be, net,
+      winRate: wins + losses ? wins / (wins + losses) : null,
+      avg: counted ? net / counted : null,
+      pf: grossLoss > 0 ? gross / grossLoss : gross > 0 ? Infinity : null,
+      maxDD, curve,
+    };
+  }
+
+  function renderStats(s) {
+    const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
+    const tiles = [
+      { label: "Trades", value: s.total.toLocaleString(), sub: s.wins + "W · " + s.losses + "L · " + s.be + " BE" },
+      { label: "Win rate", value: s.winRate == null ? "–" : Math.round(s.winRate * 100) + "%", sub: "excl. breakeven" },
+      { label: "Net R", value: s.counted ? fmtR(s.net) : "–", cls: cls(s.net), sub: s.counted + " with R" },
+      { label: "Avg R / trade", value: s.avg == null ? "–" : fmtR(s.avg), cls: cls(s.avg), sub: "expectancy" },
+      { label: "Profit factor", value: s.pf == null ? "–" : s.pf === Infinity ? "∞" : fmtNum(s.pf, 2), sub: "gross win ÷ gross loss" },
+      { label: "Max drawdown", value: s.counted ? "-" + fmtNum(s.maxDD, 2) + "R" : "–", cls: s.maxDD > 0 ? "neg" : "", sub: "peak to trough" },
+    ];
+    $("stats").innerHTML = tiles.map((t) =>
+      '<div class="stat"><span class="label">' + esc(t.label) + '</span><span class="value ' + (t.cls || "") + '">' + esc(t.value) +
+      '</span><span class="sub">' + esc(t.sub) + "</span></div>").join("");
+  }
+
+  function renderCurve(s) {
+    const el = $("curve");
+    const pts = s.curve;
+    $("curve-caption").textContent = pts.length ? pts.length + " trades, " + fmtDate(pts[0].t.date) + " to " + fmtDate(pts[pts.length - 1].t.date) : "";
+    if (pts.length < 2) {
+      el.innerHTML = '<p class="muted small" style="padding:40px 0;text-align:center">The curve appears after two trades with an R value.</p>';
+      return;
+    }
+    const W = Math.max(300, el.clientWidth || 800), H = 140, padL = 44, padR = 10, padT = 10, padB = 18;
+    const vals = pts.map((p) => p.cum).concat([0]);
+    let min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    if (max - min < 1) { max += 0.5; min -= 0.5; }
+    const x = (i) => padL + (i / (pts.length - 1)) * (W - padL - padR);
+    const y = (v) => padT + (1 - (v - min) / (max - min)) * (H - padT - padB);
+    const step = niceStep((max - min) / 3);
+    let grid = "";
+    for (let k = Math.ceil(min / step); k * step <= max + 1e-9; k++) {
+      const v = Math.abs(k * step) < 1e-9 ? 0 : k * step;
+      const yy = y(v).toFixed(1);
+      grid += '<line class="grid-line" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + yy + '" y2="' + yy + '"/>' +
+        '<text x="' + (padL - 6) + '" y="' + (Number(yy) + 4) + '" text-anchor="end">' + esc(fmtNum(v, step < 1 ? 1 : 0)) + "R</text>";
+    }
+    const line = pts.map((p, i) => (i ? "L" : "M") + x(i).toFixed(1) + " " + y(p.cum).toFixed(1)).join(" ");
+    const area = line + " L" + x(pts.length - 1).toFixed(1) + " " + y(0).toFixed(1) + " L" + x(0).toFixed(1) + " " + y(0).toFixed(1) + " Z";
+    const last = pts[pts.length - 1];
+    el.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Cumulative R curve">' + grid +
+      '<path class="area" d="' + area + '"/>' +
+      '<line class="zero" x1="' + padL + '" x2="' + (W - padR) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '"/>' +
+      '<path class="line" d="' + line + '"/>' +
+      '<circle class="dot" cx="' + x(pts.length - 1).toFixed(1) + '" cy="' + y(last.cum).toFixed(1) + '" r="3.5"/></svg>';
+  }
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+    const n = raw / p;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+  }
+
+  let thumbObserver = null;
+  function observeThumbs() {
+    if (thumbObserver) thumbObserver.disconnect();
+    thumbObserver = new IntersectionObserver((entries) => {
+      entries.forEach(async (en) => {
+        if (!en.isIntersecting) return;
+        const img = en.target;
+        thumbObserver.unobserve(img);
+        const url = await chartURL(img.dataset.chart);
+        if (url) img.src = url;
+      });
+    }, { rootMargin: "200px" });
+    document.querySelectorAll("img.thumb[data-chart]").forEach((img) => thumbObserver.observe(img));
+  }
+
+  function render() {
+    const list = filtered();
+    state.view = sorted(list);
+    const s = computeStats(list);
+    renderStats(s);
+    renderCurve(s);
+
+    document.querySelectorAll(".journal th[data-sort]").forEach((th) => {
+      th.classList.toggle("sorted", th.dataset.sort === state.sort.key);
+      th.classList.toggle("asc", th.dataset.sort === state.sort.key && state.sort.dir === 1);
+    });
+
+    const rows = state.view.slice(0, state.shown).map((t) => {
+      const r = rOf(t), oc = outcome(t);
+      const chart = t.charts && t.charts[0];
+      const thumb = chart
+        ? '<img class="thumb" alt="" data-chart="' + esc(chart.id) + '">'
+        : '<span class="thumb none">—</span>';
+      return '<tr tabindex="0" data-id="' + esc(t.id) + '">' +
+        "<td>" + thumb + "</td>" +
+        '<td class="name">' + esc(tradeName(t)) + "</td>" +
+        '<td class="mono">' + esc(fmtDate(t.date)) + "</td>" +
+        "<td>" + esc(t.setup || "") + "</td>" +
+        '<td><span class="dir ' + (t.direction || "").toLowerCase() + '">' + esc(t.direction || "") + "</span></td>" +
+        '<td class="mono">' + esc(t.entryTime || "") + "</td>" +
+        '<td class="mono">' + esc(t.result || "") + "</td>" +
+        '<td class="num">' + (r == null ? "" : '<span class="chip ' + oc.toLowerCase() + '">' + esc(fmtR(r)) + "</span>") + "</td>" +
+        "<td>" + esc(t.entryApproach || "") + "</td>" +
+        "<td>" + esc(t.entryType || "") + "</td>" +
+        '<td class="takeaways" title="' + esc(t.takeaways || "") + '">' + esc(t.takeaways || "") + "</td></tr>";
+    });
+    $("rows").innerHTML = rows.join("");
+    const none = state.trades.length === 0;
+    $("empty").hidden = !none;
+    document.querySelector(".table-scroll").hidden = none;
+    $("count").textContent = none ? "" : "Showing " + Math.min(state.shown, state.view.length) + " of " + state.view.length +
+      (state.view.length !== state.trades.length ? " (filtered from " + state.trades.length + ")" : "");
+    $("btn-more").hidden = state.view.length <= state.shown;
+    observeThumbs();
+  }
+
+  /* ---------- Review ---------- */
+  function openReview(id) {
+    state.review = { id, chart: 0 };
+    renderReview();
+    if (!$("review").open) $("review").showModal();
+  }
+
+  async function renderReview() {
+    const t = state.trades.find((x) => x.id === state.review.id);
+    if (!t) { $("review").close(); return; }
+    const idx = state.view.findIndex((x) => x.id === t.id);
+    $("rv-prev").disabled = idx <= 0;
+    $("rv-next").disabled = idx < 0 || idx >= state.view.length - 1;
+    $("rv-eyebrow").textContent = [fmtDate(t.date, true), t.session].filter(Boolean).join(" · ");
+    $("rv-title").textContent = tradeName(t);
+
+    const charts = t.charts || [];
+    const stage = $("rv-stage");
+    if (!charts.length) {
+      stage.innerHTML = '<div class="no-chart"><p>No chart for this trade yet.</p><button class="btn ghost small" type="button" data-action="edit-add-chart">Add a chart</button></div>';
+    } else {
+      const c = charts[Math.min(state.review.chart, charts.length - 1)];
+      const url = await chartURL(c.id);
+      stage.innerHTML = url
+        ? '<img alt="' + esc(c.caption || "Chart for " + tradeName(t)) + '" title="Click to view full size" src="' + esc(url) + '" data-action="lightbox">'
+        : '<div class="no-chart"><p>This chart image is missing in this browser.</p></div>';
+    }
+    const thumbs = $("rv-thumbs");
+    if (charts.length > 1) {
+      const urls = await Promise.all(charts.map((c) => chartURL(c.id)));
+      thumbs.innerHTML = charts.map((c, i) =>
+        '<button type="button" data-chart-index="' + i + '" aria-current="' + (i === state.review.chart) + '" title="' + esc(c.caption || "Chart " + (i + 1)) + '">' +
+        (urls[i] ? '<img alt="" src="' + esc(urls[i]) + '">' : "") + "</button>").join("");
+    } else thumbs.innerHTML = "";
+
+    const r = rOf(t), oc = outcome(t), cr = computedR(t), prr = plannedRR(t);
+    const kv = (k, v) => (v == null || v === "" ? "" : "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>");
+    const price = (v) => (num(v) == null ? "" : String(v));
+    $("rv-details").innerHTML =
+      '<div class="big-r"><span class="value ' + (r > 0 ? "pos" : r < 0 ? "neg" : "") + '">' + esc(r == null ? "–" : fmtR(r)) + "</span>" +
+      (oc ? '<span class="chip ' + oc.toLowerCase() + '">' + esc(oc) + "</span>" : "") +
+      (t.direction ? '<span class="dir ' + t.direction.toLowerCase() + '">' + esc(t.direction) + "</span>" : "") +
+      (t.grade ? '<span class="pill">Grade ' + esc(t.grade) + "</span>" : "") + "</div>" +
+      '<dl class="kv">' +
+      kv("Trade idea", t.setup) + kv("Entry approach", t.entryApproach) + kv("Entry type", t.entryType) +
+      kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
+      kv("Result log", t.result) +
+      kv("Entry", price(t.entryPrice)) + kv("Stop loss", price(t.stopPrice)) + kv("Take profit", price(t.targetPrice)) + kv("Exit", price(t.exitPrice)) +
+      kv("Planned R:R", prr == null ? "" : "1 : " + prr) +
+      kv("R from prices", cr == null || num(t.r) == null || cr === num(t.r) ? "" : fmtR(cr)) +
+      kv("Size", t.size) + kv("P&L", num(t.pnl) == null ? "" : fmtNum(t.pnl, 2)) +
+      "</dl>" +
+      ((t.tags || []).length ? '<div class="note-block"><h4>Mistakes / tags</h4><div class="tags">' + t.tags.map((g) => '<span class="tag">' + esc(g) + "</span>").join("") + "</div></div>" : "") +
+      (t.takeaways ? '<div class="note-block"><h4>Key takeaways</h4><p>' + esc(t.takeaways) + "</p></div>" : "") +
+      (t.notes ? '<div class="note-block"><h4>Notes</h4><p>' + esc(t.notes) + "</p></div>" : "") +
+      (charts.length ? '<div class="note-block"><h4>Charts</h4><p class="small muted">' + charts.map((c, i) => esc((i + 1) + ". " + (c.caption || "Chart"))).join("<br>") + "</p></div>" : "");
+  }
+
+  function stepReview(delta) {
+    const idx = state.view.findIndex((x) => x.id === state.review.id);
+    const next = state.view[idx + delta];
+    if (next) { state.review = { id: next.id, chart: 0 }; renderReview(); }
+  }
+
+  /* ---------- Lightbox ---------- */
+  const lb = { scale: 1, fit: true };
+  function openLightbox(src, caption) {
+    $("lb-img").src = src;
+    $("lb-caption").textContent = caption || "";
+    lb.fit = true; lb.scale = 1;
+    applyZoom();
+    $("lightbox").hidden = false;
+  }
+  function applyZoom() {
+    const canvas = $("lb-canvas"), img = $("lb-img");
+    canvas.classList.toggle("fit", lb.fit);
+    if (lb.fit) { img.style.width = ""; $("lb-zoom").textContent = "Fit"; }
+    else { img.style.width = Math.round((img.naturalWidth || 1600) * lb.scale) + "px"; $("lb-zoom").textContent = Math.round(lb.scale * 100) + "%"; }
+  }
+  function zoom(factor) {
+    const img = $("lb-img");
+    if (lb.fit) lb.scale = img.clientWidth / (img.naturalWidth || img.clientWidth || 1);
+    lb.fit = false;
+    lb.scale = Math.min(4, Math.max(0.1, lb.scale * factor));
+    applyZoom();
+  }
+  function closeLightbox() { $("lightbox").hidden = true; }
+
+  /* ---------- Editor ---------- */
+  function nextTradeNo(symbol, date, exceptId) {
+    const nums = state.trades.filter((t) => t.symbol === symbol && t.date === date && t.id !== exceptId).map((t) => Number(t.tradeNo) || 0);
+    return nums.length ? Math.max.apply(null, nums) + 1 : 1;
+  }
+
+  function openEditor(trade, prefill) {
+    const isNew = !trade;
+    const last = state.trades.slice().sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : -1))[0];
+    const t = trade ? JSON.parse(JSON.stringify(trade)) : Object.assign({
+      id: uid(), symbol: (last && last.symbol) || state.lists.symbols[0] || "", date: todayISO(), direction: "",
+      setup: "", entryApproach: "", entryType: "", session: "", timeframe: "", charts: [], tags: [],
+    }, prefill || {});
+    delete t._files;
+    if (isNew && !(prefill && prefill.tradeNo)) t.tradeNo = nextTradeNo(t.symbol, t.date);
+    state.editor = { isNew, trade: t, charts: (t.charts || []).map((c) => ({ id: c.id, caption: c.caption || "" })), removed: [] };
+
+    const set = (id, v) => { $(id).value = v == null ? "" : v; };
+    ["symbol", "date", "tradeNo", "setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime",
+      "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl", "result", "takeaways", "notes"].forEach((k) => set("e-" + k, t[k]));
+    set("e-tags", (t.tags || []).join(", "));
+    document.querySelectorAll('input[name="direction"]').forEach((el) => { el.checked = el.value === t.direction; });
+    document.querySelectorAll('input[name="grade"]').forEach((el) => { el.checked = el.value === t.grade; });
+    $("ed-eyebrow").textContent = isNew ? "New trade" : "Edit trade";
+    $("ed-delete").hidden = isNew;
+    $("ed-confirm").hidden = true;
+    updateEditorTitle();
+    renderChartList();
+    if (!$("editor").open) $("editor").showModal();
+    if (prefill && prefill._files) addFiles(prefill._files);
+  }
+
+  function readEditor() {
+    const t = state.editor.trade;
+    const v = (id) => $(id).value.trim();
+    t.symbol = v("e-symbol").toUpperCase();
+    t.date = v("e-date");
+    t.tradeNo = Number(v("e-tradeNo")) || 1;
+    ["setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime", "result", "takeaways", "notes"].forEach((k) => { t[k] = v("e-" + k); });
+    ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl"].forEach((k) => { t[k] = num(v("e-" + k)); });
+    t.tags = v("e-tags").split(",").map((s) => s.trim()).filter(Boolean);
+    const dir = document.querySelector('input[name="direction"]:checked');
+    t.direction = dir ? dir.value : "";
+    const grade = document.querySelector('input[name="grade"]:checked');
+    t.grade = grade ? grade.value : "";
+    return t;
+  }
+
+  function updateEditorTitle() {
+    const t = readEditor();
+    $("ed-title").textContent = tradeName(t);
+    const cr = computedR(t), prr = plannedRR(t);
+    const parts = [];
+    if (cr != null) parts.push("prices give " + fmtR(cr));
+    if (prr != null) parts.push("planned 1:" + prr);
+    $("r-hint").textContent = parts.join(" · ");
+    $("e-r").placeholder = cr != null ? String(cr) : "auto";
+  }
+
+  async function renderChartList() {
+    const ed = state.editor;
+    const items = await Promise.all(ed.charts.map(async (c, i) => {
+      const url = c.url || (await chartURL(c.id));
+      return '<div class="chart-item" data-index="' + i + '">' +
+        (i === 0 ? '<span class="main-badge">Main</span>' : "") +
+        '<span class="ci-tools">' +
+        (i > 0 ? '<button type="button" data-ci="main" title="Make main chart">★</button>' : "") +
+        '<button type="button" data-ci="remove" title="Remove chart" aria-label="Remove chart">✕</button></span>' +
+        (url ? '<img alt="" src="' + esc(url) + '">' : '<img alt="">') +
+        '<input type="text" data-ci="caption" placeholder="Caption (e.g. M1 entry, H1 context)" value="' + esc(c.caption) + '" aria-label="Chart caption"></div>';
+    }));
+    $("chart-list").innerHTML = items.join("");
+  }
+
+  async function addFiles(files) {
+    const imgs = [...files].filter((f) => f.type && f.type.startsWith("image/"));
+    if (!imgs.length) { toast("Only image files can be added as charts."); return; }
+    for (const f of imgs) {
+      const p = await processImage(f);
+      const id = uid();
+      state.editor.charts.push({ id, caption: "", blob: p.blob, type: p.type, url: URL.createObjectURL(p.blob), isNew: true });
+    }
+    renderChartList();
+    toast(imgs.length === 1 ? "Chart added" : imgs.length + " charts added");
+  }
+
+  async function saveEditor(ev) {
+    ev.preventDefault();
+    const ed = state.editor;
+    const t = readEditor();
+    if (!t.symbol || !t.date) { toast("Symbol and date are required."); return; }
+    const dup = state.trades.find((x) => x.id !== t.id && tradeName(x) === tradeName(t));
+    if (dup) { toast(tradeName(t) + " already exists. Change the trade number."); $("e-tradeNo").focus(); return; }
+    try {
+      for (const c of ed.charts) {
+        if (c.isNew) {
+          await Store.putChart({ id: c.id, blob: c.blob, type: c.type, created: Date.now() });
+          urlCache.set(c.id, c.url);
+        }
+      }
+      if (ed.removed.length) { await Store.deleteCharts(ed.removed); ed.removed.forEach(dropURL); }
+      t.charts = ed.charts.map((c) => ({ id: c.id, caption: c.caption }));
+      t.updatedAt = Date.now();
+      if (!t.createdAt) t.createdAt = t.updatedAt;
+      await Store.putTrade(t);
+      Store.persist();
+    } catch (e) {
+      console.error(e);
+      toast("Couldn't save: " + (e.message || e), 6000);
+      return;
+    }
+    const i = state.trades.findIndex((x) => x.id === t.id);
+    if (i >= 0) state.trades[i] = t; else state.trades.push(t);
+    state.editor = null;
+    $("editor").close();
+    refreshDatalists();
+    refreshFilterOptions();
+    render();
+    toast("Saved " + tradeName(t));
+    if ($("review").open) renderReview();
+  }
+
+  function closeEditor() {
+    if (state.editor) state.editor.charts.filter((c) => c.isNew && c.url).forEach((c) => URL.revokeObjectURL(c.url));
+    state.editor = null;
+    $("editor").close();
+  }
+
+  async function deleteCurrent() {
+    const t = state.editor.trade;
+    (t.charts || []).forEach((c) => dropURL(c.id));
+    await Store.deleteTrade(t.id);
+    state.trades = state.trades.filter((x) => x.id !== t.id);
+    closeEditor();
+    if ($("review").open) $("review").close();
+    refreshFilterOptions();
+    render();
+    toast("Deleted " + tradeName(t));
+  }
+
+  /* ---------- Import / export ---------- */
+  function download(name, blob) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  const blobToDataURL = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+
+  async function exportBackup() {
+    toast("Preparing backup…");
+    const charts = {};
+    for (const t of state.trades) for (const c of t.charts || []) {
+      const rec = await Store.getChart(c.id);
+      if (rec) charts[c.id] = await blobToDataURL(rec.blob);
+    }
+    const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.trades, charts };
+    download("trading-journal-backup-" + todayISO() + ".json", new Blob([JSON.stringify(payload)], { type: "application/json" }));
+    await Store.setMeta("lastBackup", Date.now());
+    updateUsage();
+  }
+
+  async function restoreBackup(file) {
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!Array.isArray(payload.trades)) throw new Error("Not a journal backup file.");
+      for (const [id, dataURL] of Object.entries(payload.charts || {})) {
+        const blob = await (await fetch(dataURL)).blob();
+        await Store.putChart({ id, blob, type: blob.type, created: Date.now() });
+      }
+      const res = await mergeTrades(payload.trades);
+      if (payload.lists) { state.lists = mergeLists(state.lists, payload.lists); await Store.setMeta("lists", state.lists); }
+      afterBulk();
+      toast("Restored: " + res.added + " added, " + res.updated + " updated");
+    } catch (e) { toast("Restore failed: " + e.message, 6000); }
+  }
+
+  function mergeLists(a, b) {
+    const out = {};
+    Object.keys(DEFAULT_LISTS).forEach((k) => { out[k] = [...new Set([...(a[k] || []), ...(b[k] || [])])]; });
+    return out;
+  }
+
+  /** Merge by id (newer updatedAt wins). */
+  async function mergeTrades(incoming) {
+    let added = 0, updated = 0;
+    const byId = new Map(state.trades.map((t) => [t.id, t]));
+    const put = [];
+    incoming.forEach((t) => {
+      const cur = byId.get(t.id);
+      if (!cur) { added++; put.push(t); byId.set(t.id, t); }
+      else if ((t.updatedAt || 0) > (cur.updatedAt || 0)) { updated++; put.push(t); byId.set(t.id, t); }
+    });
+    if (put.length) await Store.putTrades(put);
+    state.trades = [...byId.values()];
+    return { added, updated };
+  }
+
+  function afterBulk() {
+    refreshDatalists();
+    refreshFilterOptions();
+    state.shown = PAGE;
+    render();
+    fillListEditors();
+    updateUsage();
+  }
+
+  /* CSV */
+  function parseDelimited(text) {
+    text = text.replace(/^﻿/, "");
+    const firstLine = text.split(/\r?\n/)[0] || "";
+    const counts = { "\t": (firstLine.match(/\t/g) || []).length, ",": (firstLine.match(/,/g) || []).length, ";": (firstLine.match(/;/g) || []).length };
+    const d = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0];
+    const rows = [];
+    let row = [], field = "", q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; }
+        else field += ch;
+      } else if (ch === '"' && field === "") q = true;
+      else if (ch === d) { row.push(field); field = ""; }
+      else if (ch === "\n" || ch === "\r") {
+        if (ch === "\r" && text[i + 1] === "\n") i++;
+        row.push(field); field = "";
+        if (row.some((c) => c.trim() !== "")) rows.push(row);
+        row = [];
+      } else field += ch;
+    }
+    row.push(field);
+    if (row.some((c) => c.trim() !== "")) rows.push(row);
+    return rows;
+  }
+
+  const HEADER_MAP = {
+    "file name": "name", "file": "name", "name": "name", "trade": "name", "title": "name",
+    "date": "date", "trade idea": "setup", "setup": "setup", "result": "result", "result log": "result",
+    "r": "r", "r multiple": "r", "rr": "r", "key takeaways": "takeaways", "takeaways": "takeaways", "notes": "notes",
+    "direction": "direction", "entry": "entryTime", "entry time": "entryTime", "exit time": "exitTime",
+    "entry approach": "entryApproach", "entry type": "entryType", "symbol": "symbol", "session": "session", "timeframe": "timeframe",
+    "trade #": "tradeNo", "trade no": "tradeNo", "entry price": "entryPrice", "stop": "stopPrice", "stop loss": "stopPrice",
+    "take profit": "targetPrice", "target": "targetPrice", "exit": "exitPrice", "exit price": "exitPrice", "size": "size", "lots": "size",
+    "pnl": "pnl", "p&l": "pnl", "grade": "grade", "execution grade": "grade", "tags": "tags", "mistakes / tags": "tags", "mistakes": "tags",
+  };
+
+  function parseDate(s) {
+    s = (s || "").trim();
+    let m;
+    if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + "-" + m[2].padStart(2, "0") + "-" + m[3].padStart(2, "0");
+    if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return m[3] + "-" + m[1].padStart(2, "0") + "-" + m[2].padStart(2, "0");
+    if ((m = s.match(/^(\d{4})(\d{2})(\d{2})$/))) return m[1] + "-" + m[2] + "-" + m[3];
+    return "";
+  }
+  function parseTime(s) {
+    const m = (s || "").match(/(\d{1,2}):(\d{2})/);
+    return m ? m[1].padStart(2, "0") + ":" + m[2] : "";
+  }
+  function normDirection(s) {
+    s = (s || "").trim().toLowerCase();
+    return s.startsWith("l") || s === "buy" ? "Long" : s.startsWith("s") || s === "sell" ? "Short" : "";
+  }
+
+  async function importTable(text) {
+    const rows = parseDelimited(text);
+    if (rows.length < 2) throw new Error("Need a header row and at least one trade.");
+    const header = rows[0].map((h) => HEADER_MAP[h.trim().toLowerCase().replace(/^[^a-z0-9#&]+/, "")] || null);
+    if (!header.includes("name") && !(header.includes("symbol") && header.includes("date"))) {
+      throw new Error("Couldn't find a 'file name' column, or 'symbol' and 'date' columns.");
+    }
+    const byName = new Map(state.trades.map((t) => [tradeName(t), t]));
+    let added = 0, updated = 0, skipped = 0;
+    const put = [];
+    rows.slice(1).forEach((cells) => {
+      const raw = {};
+      header.forEach((k, i) => { if (k && cells[i] != null) raw[k] = cells[i].trim(); });
+      const t = {};
+      if (raw.name) {
+        const m = raw.name.match(/^\s*([A-Za-z0-9.]+)\s*-\s*(\d{8})\s*T(\d+)/i);
+        if (m) { t.symbol = m[1].toUpperCase(); t.date = parseDate(m[2]); t.tradeNo = Number(m[3]); }
+      }
+      if (raw.symbol) t.symbol = raw.symbol.toUpperCase();
+      if (raw.date) t.date = parseDate(raw.date) || t.date;
+      if (raw.tradeNo) t.tradeNo = Number(raw.tradeNo) || t.tradeNo;
+      if (!t.symbol || !t.date) { skipped++; return; }
+      t.tradeNo = t.tradeNo || 1;
+      ["setup", "result", "takeaways", "notes", "entryApproach", "entryType", "session", "timeframe", "grade"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
+      if (raw.direction != null) t.direction = normDirection(raw.direction);
+      if (raw.entryTime != null) t.entryTime = parseTime(raw.entryTime);
+      if (raw.exitTime != null) t.exitTime = parseTime(raw.exitTime);
+      ["r", "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl"].forEach((k) => { if (raw[k] != null) t[k] = num(raw[k].replace(/[^0-9.\-]/g, "")); });
+      if (raw.tags != null) t.tags = raw.tags.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
+      const name = tradeName(t);
+      const cur = byName.get(name);
+      const now = Date.now();
+      if (cur) {
+        const merged = Object.assign({}, cur, t, { id: cur.id, charts: cur.charts || [], updatedAt: now });
+        byName.set(name, merged); put.push(merged); updated++;
+      } else {
+        const nt = Object.assign({ id: uid(), charts: [], tags: [], createdAt: now, updatedAt: now }, t);
+        byName.set(name, nt); put.push(nt); added++;
+      }
+    });
+    await Store.putTrades(put);
+    state.trades = [...new Map([...state.trades, ...put].map((t) => [t.id, t])).values()];
+    afterBulk();
+    return { added, updated, skipped };
+  }
+
+  function exportCSV() {
+    const cols = [["file name", (t) => tradeName(t)], ["date", (t) => t.date], ["symbol", (t) => t.symbol], ["trade idea", (t) => t.setup],
+      ["result", (t) => t.result], ["r", (t) => rOf(t)], ["key takeaways", (t) => t.takeaways], ["direction", (t) => t.direction],
+      ["entry", (t) => t.entryTime], ["entry approach", (t) => t.entryApproach], ["entry type", (t) => t.entryType],
+      ["session", (t) => t.session], ["timeframe", (t) => t.timeframe], ["exit time", (t) => t.exitTime],
+      ["entry price", (t) => t.entryPrice], ["stop loss", (t) => t.stopPrice], ["take profit", (t) => t.targetPrice],
+      ["exit price", (t) => t.exitPrice], ["size", (t) => t.size], ["p&l", (t) => t.pnl], ["grade", (t) => t.grade],
+      ["tags", (t) => (t.tags || []).join("; ")], ["notes", (t) => t.notes], ["charts", (t) => (t.charts || []).length]];
+    const cell = (v) => { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const lines = [cols.map((c) => cell(c[0])).join(",")].concat(
+      sorted(state.trades).map((t) => cols.map((c) => cell(c[1](t))).join(",")));
+    download("trading-journal-" + todayISO() + ".csv", new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv" }));
+  }
+
+  /* ---------- Settings panel ---------- */
+  const LIST_FIELDS = { symbols: "l-symbols", setups: "l-setups", approaches: "l-approaches", types: "l-types", sessions: "l-sessions", tags: "l-tags" };
+  function fillListEditors() {
+    Object.entries(LIST_FIELDS).forEach(([k, id]) => { $(id).value = (state.lists[k] || []).join("\n"); });
+  }
+
+  async function updateUsage() {
+    const est = await Store.estimate();
+    const charts = state.trades.reduce((n, t) => n + (t.charts || []).length, 0);
+    const last = await Store.getMeta("lastBackup", null);
+    const parts = [state.trades.length + " trades", charts + " charts"];
+    if (est && est.usage != null) parts.push((est.usage / 1048576).toFixed(1) + " MB used");
+    parts.push(last ? "last backup " + new Date(last).toLocaleString() : "no backup exported yet");
+    $("storage-usage").textContent = parts.join(" · ");
+  }
+
+  async function loadSyncForm() {
+    const cfg = await Store.getMeta("sync", {});
+    $("s-owner").value = cfg.owner || "";
+    $("s-repo").value = cfg.repo || "";
+    $("s-branch").value = cfg.branch || "";
+    $("s-token").value = cfg.token || "";
+  }
+  function syncFormCfg() {
+    return { owner: $("s-owner").value.trim(), repo: $("s-repo").value.trim(), branch: $("s-branch").value.trim(), token: $("s-token").value.trim() };
+  }
+  function syncStatus(msg, cls) {
+    const el = $("sync-status");
+    el.textContent = msg;
+    el.className = "small " + (cls || "");
+  }
+  async function withSync(fn) {
+    const cfg = syncFormCfg();
+    const btns = ["btn-sync-save", "btn-push", "btn-pull"].map($);
+    btns.forEach((b) => { b.disabled = true; });
+    try { await fn(cfg); } catch (e) { syncStatus(e.message || String(e), "err"); }
+    finally { btns.forEach((b) => { b.disabled = false; }); }
+  }
+
+  /* ---------- Example data ---------- */
+  function drawExampleChart(seed, dirLong) {
+    const W = 1600, H = 900;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    g.fillStyle = "#131722"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#1f2633"; g.lineWidth = 1;
+    for (let x = 0; x < W; x += 80) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    for (let y = 0; y < H; y += 60) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+    let rnd = seed;
+    const rand = () => { rnd = (rnd * 9301 + 49297) % 233280; return rnd / 233280; };
+    let p = 450;
+    const n = 70, cw = (W - 120) / n;
+    for (let i = 0; i < n; i++) {
+      const drift = (i > 40 ? (dirLong ? -6 : 6) : (rand() - 0.5) * 4);
+      const o = p, cl = p + drift + (rand() - 0.5) * 30;
+      const hi = Math.min(o, cl) - rand() * 18, lo = Math.max(o, cl) + rand() * 18;
+      const up = cl < o;
+      g.strokeStyle = g.fillStyle = up ? "#26a69a" : "#ef5350";
+      const x = 40 + i * cw;
+      g.beginPath(); g.moveTo(x + cw / 2, hi); g.lineTo(x + cw / 2, lo); g.stroke();
+      g.fillRect(x + 2, Math.min(o, cl), cw - 4, Math.max(2, Math.abs(cl - o)));
+      p = cl;
+    }
+    g.strokeStyle = "#f5c451"; g.setLineDash([8, 6]); g.lineWidth = 2;
+    g.beginPath(); g.moveTo(40 + 38 * cw, 0); g.lineTo(40 + 38 * cw, H); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = "#c9d1e0"; g.font = "28px sans-serif";
+    g.fillText("EXAMPLE CHART · " + (dirLong ? "Long" : "Short") + " · entry at dashed line", 40, 50);
+    return new Promise((res) => c.toBlob(res, "image/png"));
+  }
+
+  async function loadExamples() {
+    const d = new Date();
+    const iso = (back) => { const x = new Date(d); x.setDate(x.getDate() - back); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+    const ex = [
+      { symbol: "US100", date: iso(3), direction: "Short", setup: "OR Swing Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "US Open", timeframe: "M1",
+        entryTime: "22:39", exitTime: "22:52", entryPrice: 21050, stopPrice: 21070, targetPrice: 21010, exitPrice: 21010, result: "TP@22:52", takeaways: "Example: clean re-break of the OR low, held to target.", tags: ["Example"], grade: "A" },
+      { symbol: "US30", date: iso(2), direction: "Long", setup: "IR Swing Continuation Setup", entryApproach: "Semi-Aggressive", entryType: "Swing Confirmation", session: "US Open", timeframe: "M1",
+        entryTime: "22:30", exitTime: "22:41", entryPrice: 44210, stopPrice: 44180, exitPrice: 44180, result: "-1R@22:41", takeaways: "Example: entered before confirmation and got stopped.", tags: ["Example", "Early entry"], grade: "C" },
+      { symbol: "GER40", date: iso(1), direction: "Long", setup: "OR Swing Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "EU Open", timeframe: "M1",
+        entryTime: "16:12", r: 0, result: "BE@16:27", takeaways: "Example: moved to breakeven after 1R, stopped at entry.", tags: ["Example"], grade: "B" },
+    ];
+    const put = [];
+    for (let i = 0; i < ex.length; i++) {
+      const blob = await drawExampleChart(17 + i * 31, ex[i].direction === "Long");
+      const cid = uid();
+      if (blob) await Store.putChart({ id: cid, blob, type: "image/png", created: Date.now() });
+      put.push(Object.assign({ id: uid(), tradeNo: 1, charts: blob ? [{ id: cid, caption: "M1 entry (example)" }] : [], createdAt: Date.now(), updatedAt: Date.now() }, ex[i]));
+    }
+    await Store.putTrades(put);
+    state.trades = state.trades.concat(put);
+    afterBulk();
+    toast("Loaded 3 example trades. Delete them any time.");
+  }
+
+  /* ---------- Events ---------- */
+  function bind() {
+    $("btn-new").addEventListener("click", () => openEditor(null));
+    $("btn-settings").addEventListener("click", async () => {
+      fillListEditors(); updateUsage(); await loadSyncForm(); syncStatus("");
+      $("wipe-confirm").hidden = true;
+      $("settings").showModal();
+    });
+    $("empty").addEventListener("click", (e) => {
+      const a = e.target.closest("[data-action]");
+      if (!a) return;
+      if (a.dataset.action === "new") openEditor(null);
+      if (a.dataset.action === "sample") loadExamples();
+    });
+
+    ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to", "f-charts"].forEach((id) =>
+      $(id).addEventListener(id === "f-search" ? "input" : "change", () => { state.shown = PAGE; render(); }));
+    $("f-reset").addEventListener("click", () => {
+      ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
+      $("f-charts").checked = false;
+      render();
+    });
+    $("btn-more").addEventListener("click", () => { state.shown += PAGE; render(); });
+
+    document.querySelector(".journal thead").addEventListener("click", (e) => {
+      const th = e.target.closest("th[data-sort]");
+      if (!th) return;
+      const key = th.dataset.sort;
+      state.sort = { key, dir: state.sort.key === key ? -state.sort.dir : key === "date" || key === "r" ? -1 : 1 };
+      render();
+    });
+    $("rows").addEventListener("click", (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) openReview(tr.dataset.id); });
+    $("rows").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const tr = e.target.closest("tr[data-id]");
+      if (tr) { e.preventDefault(); openReview(tr.dataset.id); }
+    });
+
+    // Review
+    $("rv-close").addEventListener("click", () => $("review").close());
+    $("rv-prev").addEventListener("click", () => stepReview(-1));
+    $("rv-next").addEventListener("click", () => stepReview(1));
+    $("rv-edit").addEventListener("click", () => { const t = state.trades.find((x) => x.id === state.review.id); if (t) openEditor(t); });
+    $("rv-stage").addEventListener("click", (e) => {
+      const a = e.target.closest("[data-action]");
+      if (!a) return;
+      if (a.dataset.action === "lightbox") {
+        const t = state.trades.find((x) => x.id === state.review.id);
+        const c = t.charts[state.review.chart] || {};
+        openLightbox(a.src, tradeName(t) + (c.caption ? " · " + c.caption : ""));
+      }
+      if (a.dataset.action === "edit-add-chart") { const t = state.trades.find((x) => x.id === state.review.id); openEditor(t); }
+    });
+    $("rv-thumbs").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-chart-index]");
+      if (b) { state.review.chart = Number(b.dataset.chartIndex); renderReview(); }
+    });
+    $("review").addEventListener("click", (e) => { if (e.target === $("review")) $("review").close(); });
+
+    // Lightbox
+    $("lb-close").addEventListener("click", closeLightbox);
+    $("lb-zoomin").addEventListener("click", () => zoom(1.25));
+    $("lb-zoomout").addEventListener("click", () => zoom(0.8));
+    $("lb-fit").addEventListener("click", () => { lb.fit = true; applyZoom(); });
+    $("lb-img").addEventListener("dblclick", () => { if (lb.fit) zoom(1); else { lb.fit = true; applyZoom(); } });
+    $("lb-canvas").addEventListener("wheel", (e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 0.9); } }, { passive: false });
+    let drag = null;
+    $("lb-canvas").addEventListener("pointerdown", (e) => {
+      if (lb.fit) return;
+      drag = { x: e.clientX, y: e.clientY, sl: $("lb-canvas").scrollLeft, st: $("lb-canvas").scrollTop };
+      $("lb-canvas").classList.add("dragging");
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      $("lb-canvas").scrollLeft = drag.sl - (e.clientX - drag.x);
+      $("lb-canvas").scrollTop = drag.st - (e.clientY - drag.y);
+    });
+    window.addEventListener("pointerup", () => { drag = null; $("lb-canvas").classList.remove("dragging"); });
+
+    // Editor
+    $("entry-form").addEventListener("submit", saveEditor);
+    $("ed-close").addEventListener("click", closeEditor);
+    $("ed-cancel").addEventListener("click", closeEditor);
+    $("editor").addEventListener("cancel", (e) => { e.preventDefault(); closeEditor(); });
+    $("entry-form").addEventListener("input", (e) => {
+      if (!state.editor) return;
+      if (e.target.dataset && e.target.dataset.ci === "caption") {
+        const i = Number(e.target.closest(".chart-item").dataset.index);
+        state.editor.charts[i].caption = e.target.value;
+        return;
+      }
+      updateEditorTitle();
+    });
+    ["e-symbol", "e-date"].forEach((id) => $(id).addEventListener("change", () => {
+      if (!state.editor || !state.editor.isNew) return;
+      $("e-tradeNo").value = nextTradeNo($("e-symbol").value.trim().toUpperCase(), $("e-date").value, state.editor.trade.id);
+      updateEditorTitle();
+    }));
+    $("ed-delete").addEventListener("click", () => { $("ed-confirm").hidden = false; $("ed-delete").hidden = true; });
+    $("ed-delete-no").addEventListener("click", () => { $("ed-confirm").hidden = true; $("ed-delete").hidden = false; });
+    $("ed-delete-yes").addEventListener("click", deleteCurrent);
+    $("btn-browse").addEventListener("click", () => $("e-files").click());
+    $("e-files").addEventListener("change", (e) => { addFiles(e.target.files); e.target.value = ""; });
+    const dz = $("dropzone");
+    dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("e-files").click(); } });
+    ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("over"); }));
+    dz.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+    $("chart-list").addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-ci]");
+      if (!b) return;
+      const i = Number(b.closest(".chart-item").dataset.index);
+      const ed = state.editor;
+      if (b.dataset.ci === "remove") {
+        const [c] = ed.charts.splice(i, 1);
+        if (c.isNew) { if (c.url) URL.revokeObjectURL(c.url); } else ed.removed.push(c.id);
+      } else if (b.dataset.ci === "main") {
+        const [c] = ed.charts.splice(i, 1);
+        ed.charts.unshift(c);
+      }
+      renderChartList();
+    });
+
+    // Paste screenshots: into the open editor, or start a new trade from the journal
+    document.addEventListener("paste", (e) => {
+      const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter((f) => f.type.startsWith("image/"));
+      if (!files.length) return;
+      if ($("editor").open && state.editor) { e.preventDefault(); addFiles(files); }
+      else if (ITJ.activeTool === "journal" && !$("settings").open) { e.preventDefault(); openEditor(null, { _files: files }); }
+    });
+
+    // Keyboard shortcuts
+    document.addEventListener("keydown", (e) => {
+      if (!$("lightbox").hidden) {
+        if (e.key === "Escape") { e.preventDefault(); closeLightbox(); }
+        if (e.key === "+" || e.key === "=") zoom(1.25);
+        if (e.key === "-") zoom(0.8);
+        return;
+      }
+      const typing = /INPUT|TEXTAREA|SELECT/.test((e.target && e.target.tagName) || "");
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ($("review").open) {
+        if (e.key === "ArrowLeft") stepReview(-1);
+        if (e.key === "ArrowRight") stepReview(1);
+        if (e.key === "e" || e.key === "E") $("rv-edit").click();
+        if (e.key === "f" || e.key === "F") { const img = $("rv-stage").querySelector("img"); if (img) img.click(); }
+        return;
+      }
+      if (!document.querySelector("dialog[open]") && ITJ.activeTool === "journal" && (e.key === "n" || e.key === "N")) { e.preventDefault(); openEditor(null); }
+    });
+
+    // Settings
+    $("st-close").addEventListener("click", () => $("settings").close());
+    $("btn-export").addEventListener("click", exportBackup);
+    $("btn-export-csv").addEventListener("click", exportCSV);
+    $("in-restore").addEventListener("change", (e) => { if (e.target.files[0]) restoreBackup(e.target.files[0]); e.target.value = ""; });
+    const runImport = async (text) => {
+      $("csv-status").className = "small";
+      $("csv-status").textContent = "Importing…";
+      try {
+        const r = await importTable(text);
+        $("csv-status").className = "small ok";
+        $("csv-status").textContent = "Imported: " + r.added + " new, " + r.updated + " updated" + (r.skipped ? ", " + r.skipped + " skipped (no symbol or date)" : "") + ".";
+      } catch (err) { $("csv-status").className = "small err"; $("csv-status").textContent = err.message; }
+    };
+    $("in-csv").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) runImport(await f.text()); });
+    $("btn-paste-import").addEventListener("click", () => { const v = $("in-paste").value; if (v.trim()) runImport(v); });
+    $("btn-lists-save").addEventListener("click", async () => {
+      Object.entries(LIST_FIELDS).forEach(([k, id]) => { state.lists[k] = [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))]; });
+      await Store.setMeta("lists", state.lists);
+      refreshDatalists();
+      toast("Lists saved");
+    });
+    $("btn-wipe").addEventListener("click", () => { $("wipe-confirm").hidden = false; $("wipe-text").value = ""; $("wipe-text").focus(); });
+    $("btn-wipe-yes").addEventListener("click", async () => {
+      if ($("wipe-text").value.trim() !== "DELETE") { toast("Type DELETE to confirm."); return; }
+      await Store.wipeTrades();
+      urlCache.forEach((u) => URL.revokeObjectURL(u)); urlCache.clear();
+      state.trades = [];
+      $("wipe-confirm").hidden = true;
+      afterBulk();
+      toast("All trades deleted from this browser");
+    });
+
+    // Sync
+    $("btn-sync-save").addEventListener("click", () => withSync(async (cfg) => {
+      syncStatus("Checking repository…");
+      const repo = await Sync.check(cfg);
+      await Store.setMeta("sync", cfg);
+      syncStatus("Connected to " + repo.full_name + " (private). Settings saved.", "ok");
+    }));
+    $("btn-push").addEventListener("click", () => withSync(async (cfg) => {
+      await Store.setMeta("sync", cfg);
+      const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.trades };
+      const r = await Sync.push(cfg, payload, (id) => Store.getChart(id), (m) => syncStatus(m));
+      syncStatus("Pushed " + r.trades + " trades and " + r.uploaded + " new charts to " + cfg.repo + "@" + r.branch + ".", "ok");
+    }));
+    $("btn-pull").addEventListener("click", () => withSync(async (cfg) => {
+      await Store.setMeta("sync", cfg);
+      const r = await Sync.pull(cfg, (id) => Store.hasChart(id), (rec) => Store.putChart(rec), (m) => syncStatus(m));
+      const res = await mergeTrades(r.payload.trades || []);
+      if (r.payload.lists) { state.lists = mergeLists(state.lists, r.payload.lists); await Store.setMeta("lists", state.lists); }
+      afterBulk();
+      syncStatus("Pulled: " + res.added + " new, " + res.updated + " updated, " + r.downloaded + " charts downloaded.", "ok");
+    }));
+    $("btn-sync-forget").addEventListener("click", async () => {
+      const cfg = await Store.getMeta("sync", {});
+      delete cfg.token;
+      await Store.setMeta("sync", cfg);
+      $("s-token").value = "";
+      syncStatus("Token removed from this browser.", "ok");
+    });
+
+    let resizeT = null;
+    window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => renderCurve(computeStats(filtered())), 150); });
+  }
+
+  /* ---------- Register as a tool ---------- */
+  ITJ.journal = {
+    openNew: (prefill) => { ITJ.go("journal"); openEditor(null, prefill); },
+    lists: () => state.lists,
+    trades: () => state.trades.slice(),
+    rOf, tradeName,
+  };
+
+  ITJ.registerTool({
+    id: "journal",
+    label: "Journal",
+    order: 0,
+    mount() { bind(); load(); },
+  });
+})();

@@ -1,3 +1,65 @@
 # Trading Toolkit
 
-Index trading journal and trading tools. Setup instructions coming with the first release.
+A browser-based toolkit for index trading. No build step, no server, no account.
+
+**Live app:** https://greatcyan.github.io/trading-toolkit/
+
+## Tools
+
+### Journal
+- Log trades in the same format as the Obsidian journal: `US100 - 20261127 T1`, trade idea, result log, R, key takeaways, direction, entry time, entry approach, entry type.
+- Extra fields: session, timeframe, entry, stop, target and exit prices, size, P&L, execution grade (A to D) and mistake tags.
+- **Charts:** drag and drop, browse, or paste a screenshot with **Ctrl+V** (pasting on the journal page starts a new trade). Add several charts per trade with captions. The first one is the main chart.
+- **Review:** click any row to open the chart next to the trade details. Click the chart to see it full screen, then zoom with +/− or Ctrl+scroll and drag to pan. Use ← / → to move between trades and **E** to edit.
+- Stats for the current filter: win rate, net R, average R, profit factor, max drawdown and a cumulative R curve.
+- R is calculated from the entry, stop and exit prices when you leave it blank.
+- Import from a CSV or a pasted table, such as an Obsidian Base export. Rows with the same trade name update the existing trade. You can also export to CSV.
+
+### Risk / Reward
+- Position size from balance × risk % (or a fixed amount), stop distance, value per point and lot step.
+- R:R, the win rate needed to break even, and 1R / 1.5R / 2R / 3R price levels.
+- **Log trade with these levels** opens a new journal entry with the prices already filled in.
+
+## Where your data lives
+
+This repo is **public**, but your trades are not in it.
+
+- Trades and chart images are stored in your browser (IndexedDB) on each device. They are not uploaded anywhere.
+- Use **Data & settings → Export backup** regularly. The backup is one `.json` file that includes your chart images, and **Restore backup** brings it back on any device or browser.
+- Clearing site data in your browser deletes the journal, so keep backups.
+
+### Optional: private GitHub sync
+To keep data in sync across devices, create a **separate private repo** (for example `trading-journal-data`) and a [fine-grained token](https://github.com/settings/personal-access-tokens/new) that has *Contents: Read and write* on that repo only. Enter both under **Data & settings → Private GitHub sync**. The app refuses to sync to a public repo. The token stays in your browser.
+
+## Run locally
+Open `index.html` in a browser, or run `python -m http.server` in this folder and go to http://localhost:8000. Data saved under `file://` and data saved under `localhost` or the Pages URL are kept separately by the browser.
+
+## Adding a tool
+1. Create `js/tools/my-tool.js`:
+   ```js
+   ITJ.registerTool({
+     id: "my-tool",            // used in the URL: #my-tool
+     label: "My Tool",         // tab name
+     order: 20,                // tab position
+     mount(el, ctx) {          // el = this tool's view, ctx = ITJ
+       el.innerHTML = "<h2>My Tool</h2>";
+       // ctx.journal.openNew({ symbol, direction, entryPrice, stopPrice, targetPrice, size })
+       // ctx.journal.trades(), ctx.journal.lists(), ctx.toast("…")
+     },
+     onShow(ctx) {},           // optional: runs each time the tab opens
+   });
+   ```
+2. Add `<script src="js/tools/my-tool.js"></script>` to `index.html` before `ITJ.start()`.
+
+Shared styles you can use: `.card`, `.tool-head`, `.tool-grid`, `.grid.g2/.g3/.g4`, `.btn.primary/.ghost`, `.seg`, `.chip.win/.loss/.be`.
+
+## Files
+```
+index.html                 app shell + journal markup
+css/styles.css             theme tokens (light/dark) and components
+js/core.js                 tool registry, tabs, routing, helpers
+js/store.js                IndexedDB storage
+js/sync.js                 optional private GitHub sync
+js/app.js                  journal tool
+js/tools/rr-calculator.js  risk/reward tool
+```
