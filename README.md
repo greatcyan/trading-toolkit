@@ -23,6 +23,7 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - Built-in diagrams live in `img/setups/`. **Your own sample charts** are added on the Setups tab (button, paste or drop). They are kept in your browser and, when GitHub sync is set up, in the private data repo under `data/setups/`, never in this public repo. Other devices download them automatically.
 
 ### Checklist
+- **Trading Rules v1.0 “Sampung Utos”** sit at the top, with the hard consequences highlighted (no trade, next-day ban, report to team). The trade form warns, without blocking, when a Live session already has 2 trades (rule 4).
 - Charting and analysis checklist grouped as What, Where, When and How. Tick each item before a trade; a progress bar shows how many are done.
 - Below it: **Trade idea creation & scenario planning**, a scenario check for the market open plus the **4S Go/No-Go** (Setup, Signal, Stop, Sell). A GO badge shows when all 4 are ticked.
 - Ticks are kept in this browser only. **Reset** clears them for the next trade. Edit the items in `js/tools/checklist.js`.
