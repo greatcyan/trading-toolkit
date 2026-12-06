@@ -77,9 +77,23 @@
             id: "ir-fvg-inversion",
             name: "FVG Inversion",
             journalName: "IR FVG Inversion Setup",
-            guidelines: [],
-            notes: [],
-            reminders: [],
+            chart: "img/setups/ir-fvg-inversion.svg",
+            guidelines: [
+              "Range trade to potential continuation.",
+              "Only take it with strong confluence inside the inversion levels: fib 0.618 to 0.786 lining up with the imbalance and value area (VA).",
+              "Wait for price to break back through the FVG (inversion), then enter on the test of that zone.",
+              "Entry is still inside the range, so the first 1R should sit within the box top area.",
+              "Target 2R on the overshoot or a successful breakout of the range.",
+            ],
+            notes: [
+              "FVG (fair value gap): the imbalance left behind when price moves fast in one direction.",
+              "Inversion: price later breaks back through the FVG, so the gap flips role (resistance becomes support, or the reverse).",
+              "Test: the pullback into the inverted FVG that holds from the other side. That is the entry area.",
+              "Sample chart: SL below the 0.382 so that 1R lands near the box top (my reading of the slide).",
+            ],
+            reminders: [
+              "No strong confluence in the inversion zone: wait for an OR transition or a raid high into a range trade.",
+            ],
           },
           {
             id: "ir-swing-continuation",
