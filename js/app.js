@@ -412,7 +412,8 @@
       '<div class="big-r"><span class="value ' + (r > 0 ? "pos" : r < 0 ? "neg" : "") + '">' + esc(r == null ? "–" : fmtR(r)) + "</span>" +
       (oc ? '<span class="chip ' + oc.toLowerCase() + '">' + esc(oc) + "</span>" : "") +
       (t.direction ? '<span class="dir ' + t.direction.toLowerCase() + '">' + esc(t.direction) + "</span>" : "") +
-      (t.grade ? '<span class="pill">Grade ' + esc(t.grade) + "</span>" : "") + "</div>" +
+      (t.grade ? '<span class="pill">Grade ' + esc(t.grade) + "</span>" : "") +
+      (t.fourS ? '<span class="pill">' + (t.fourS === "Yes" ? "4S passed" : "4S not passed") + "</span>" : "") + "</div>" +
       '<dl class="kv">' +
       kv("Trade idea", t.setup) + kv("Entry approach", t.entryApproach) + kv("Entry type", t.entryType) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
@@ -481,6 +482,7 @@
     set("e-tags", (t.tags || []).join(", "));
     document.querySelectorAll('input[name="direction"]').forEach((el) => { el.checked = el.value === t.direction; });
     document.querySelectorAll('input[name="grade"]').forEach((el) => { el.checked = el.value === t.grade; });
+    document.querySelectorAll('input[name="fourS"]').forEach((el) => { el.checked = el.value === t.fourS; });
     $("ed-eyebrow").textContent = isNew ? "New trade" : "Edit trade";
     $("ed-delete").hidden = isNew;
     $("ed-confirm").hidden = true;
@@ -506,6 +508,8 @@
     t.direction = dir ? dir.value : "";
     const grade = document.querySelector('input[name="grade"]:checked');
     t.grade = grade ? grade.value : "";
+    const fourS = document.querySelector('input[name="fourS"]:checked');
+    t.fourS = fourS ? fourS.value : "";
     return t;
   }
 
@@ -693,7 +697,7 @@
     "entry approach": "entryApproach", "entry type": "entryType", "symbol": "symbol", "session": "session", "timeframe": "timeframe",
     "trade #": "tradeNo", "trade no": "tradeNo", "entry price": "entryPrice", "stop": "stopPrice", "stop loss": "stopPrice",
     "take profit": "targetPrice", "target": "targetPrice", "exit": "exitPrice", "exit price": "exitPrice", "size": "size", "lots": "size",
-    "pnl": "pnl", "p&l": "pnl", "grade": "grade", "execution grade": "grade", "tags": "tags", "mistakes / tags": "tags", "mistakes": "tags",
+    "pnl": "pnl", "p&l": "pnl", "grade": "grade", "execution grade": "grade", "4s passed": "fourS", "4s": "fourS", "tags": "tags", "mistakes / tags": "tags", "mistakes": "tags",
   };
 
   function parseDate(s) {
@@ -707,6 +711,10 @@
   function parseTime(s) {
     const m = (s || "").match(/(\d{1,2}):(\d{2})/);
     return m ? m[1].padStart(2, "0") + ":" + m[2] : "";
+  }
+  function normFourS(s) {
+    s = (s || "").trim().toLowerCase();
+    return /^(y|yes|true|1|go|passed?)$/.test(s) ? "Yes" : /^(n|no|false|0|no-?go|failed?)$/.test(s) ? "No" : "";
   }
   function normDirection(s) {
     s = (s || "").trim().toLowerCase();
@@ -749,6 +757,7 @@
       t.tradeNo = t.tradeNo || 1;
       ["setup", "result", "takeaways", "notes", "entryApproach", "entryType", "session", "timeframe", "grade"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
       if (raw.direction != null) t.direction = normDirection(raw.direction);
+      if (raw.fourS != null) t.fourS = normFourS(raw.fourS);
       if (raw.entryTime != null) t.entryTime = parseTime(raw.entryTime);
       if (raw.exitTime != null) t.exitTime = parseTime(raw.exitTime);
       ["r", "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl"].forEach((k) => { if (raw[k] != null) t[k] = num(raw[k].replace(/[^0-9.\-]/g, "")); });
