@@ -2,7 +2,7 @@
    reminders and a sample chart slot for each. */
 (function () {
   "use strict";
-  const { esc } = ITJ;
+  const { esc, toast } = ITJ;
 
   const SECTIONS = [
     { key: "guidelines", label: "Guidelines" },
@@ -30,7 +30,13 @@
   .su .su-code.or { background: var(--warn-bg, var(--be-soft)); color: var(--warn-fg, var(--fg)); }
   .su .su-sec h5 { margin: 0 0 4px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
   .su .su-sec ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 0.92rem; }
-  .su .su-chart { min-height: 90px; display: grid; place-items: center; font-style: italic; }
+  .su .su-chart { min-height: 90px; display: grid; place-items: center; text-align: center; gap: 8px; cursor: pointer; outline: none; }
+  .su .su-chart:focus-visible, .su .su-chart.drag { border-color: var(--accent); background: var(--accent-soft); }
+  .su .su-chart .btn { font-style: normal; }
+  .su .su-chart-img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; background: #fff; }
+  .su .su-chart-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
+  .su-lightbox { position: fixed; inset: 0; z-index: 300; background: rgb(0 0 0 / 0.85); display: grid; place-items: center; padding: 24px; cursor: zoom-out; }
+  .su-lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: var(--shadow); background: #fff; }
   .su .su-empty { border: 1px dashed var(--line-strong, var(--line)); border-radius: 6px; padding: 7px 10px; color: var(--muted); font-size: 0.85rem; font-style: italic; }
   `;
 
@@ -48,8 +54,94 @@
       '<div class="su-card-head"><div class="su-title"><span class="su-code ' + code.toLowerCase() + '">' + code + "</span><h4>" + esc(setup.name) + "</h4></div>" +
       "</div>" +
       SECTIONS.map((sec) => sectionHtml(setup, sec)).join("") +
-      '<div class="su-sec"><h5>Sample chart</h5><div class="su-empty su-chart">Sample chart not added yet</div></div>' +
+      '<div class="su-sec"><h5>Sample chart</h5><div data-chart="' + esc(setup.id) + '"></div></div>' +
       "</article>";
+  }
+
+  /* ---------- Sample charts: kept in this browser and, when GitHub sync is set up, in the private data repo ---------- */
+  const metaKey = (id) => "setupChart:" + id;
+  const urls = new Map();
+  let root = null;
+
+  async function syncCfg() {
+    try { const c = await Store.getMeta("sync", null); return window.Sync && Sync.isConfigured(c) ? c : null; } catch (e) { return null; }
+  }
+
+  function renderChart(id) {
+    const slot = root && root.querySelector('[data-chart="' + id + '"]');
+    if (!slot) return;
+    const url = urls.get(id);
+    slot.innerHTML = url
+      ? '<img class="su-chart-img" src="' + url + '" alt="Sample chart" data-zoom="' + esc(id) + '">' +
+        '<div class="su-chart-bar"><span>Click to enlarge</span><span class="row">' +
+        '<button class="btn small ghost" type="button" data-pick="' + esc(id) + '">Replace</button>' +
+        '<button class="btn small ghost danger" type="button" data-remove="' + esc(id) + '">Remove</button></span></div>'
+      : '<div class="su-empty su-chart" tabindex="0" data-drop="' + esc(id) + '" title="Click, then paste (Ctrl+V) or drop an image">' +
+        "<span>Sample chart not added yet</span>" +
+        '<button class="btn small ghost" type="button" data-pick="' + esc(id) + '">Add sample chart</button>' +
+        '<span class="small">or paste / drop an image here</span></div>';
+  }
+
+  function show(id, blob) {
+    if (urls.has(id)) URL.revokeObjectURL(urls.get(id));
+    if (blob) urls.set(id, URL.createObjectURL(blob)); else urls.delete(id);
+    renderChart(id);
+  }
+
+  async function loadCharts(ids) {
+    const missing = [];
+    for (const id of ids) {
+      try {
+        const rec = await Store.getMeta(metaKey(id), null);
+        if (rec && rec.blob) show(id, rec.blob); else { renderChart(id); missing.push(id); }
+      } catch (e) { renderChart(id); }
+    }
+    const cfg = missing.length && (await syncCfg());
+    if (!cfg) return;
+    for (const id of missing) {
+      try {
+        const rec = await Sync.getSetupChart(cfg, id);
+        if (rec) { await Store.setMeta(metaKey(id), rec); show(id, rec.blob); }
+      } catch (e) { console.warn("Setup chart download failed:", id, e); }
+    }
+  }
+
+  async function saveChart(id, file) {
+    if (!file || !/^image\//.test(file.type)) { toast("That isn't an image."); return; }
+    const rec = { blob: file, type: file.type, created: Date.now() };
+    await Store.setMeta(metaKey(id), rec);
+    show(id, file);
+    const cfg = await syncCfg();
+    if (!cfg) { toast("Saved in this browser only. Set up GitHub sync in Settings to keep it in your private data repo.", 6000); return; }
+    toast("Uploading sample chart…");
+    try {
+      rec.path = await Sync.putSetupChart(cfg, id, file);
+      await Store.setMeta(metaKey(id), rec);
+      toast("Sample chart saved to your private data repo.");
+    } catch (e) { toast("Saved in this browser, but the GitHub upload failed: " + e.message, 6000); }
+  }
+
+  async function removeChart(id) {
+    if (!window.confirm("Remove this sample chart? It is also deleted from your private data repo.")) return;
+    await Store.deleteMeta(metaKey(id));
+    show(id, null);
+    const cfg = await syncCfg();
+    if (!cfg) return;
+    try { await Sync.deleteSetupChart(cfg, id); toast("Sample chart removed."); }
+    catch (e) { toast("Removed here, but the GitHub delete failed: " + e.message, 6000); }
+  }
+
+  function zoom(id) {
+    const url = urls.get(id);
+    if (!url) return;
+    const box = document.createElement("div");
+    box.className = "su-lightbox";
+    box.innerHTML = '<img src="' + url + '" alt="Sample chart">';
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    box.addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box);
   }
 
   function allSetups(data) {
@@ -65,6 +157,7 @@
       style.textContent = STYLE;
       document.head.appendChild(style);
       el.classList.add("su");
+      root = el;
       const data = ITJ.setups || { rules: [], groups: [] };
       const list = allSetups(data);
 
@@ -86,7 +179,49 @@
           if (card) card.scrollIntoView({ behavior: "smooth", block: "start" });
           return;
         }
+        const pick = e.target.closest("[data-pick]");
+        if (pick) { picking = pick.dataset.pick; fileInput.value = ""; fileInput.click(); return; }
+        const rm = e.target.closest("[data-remove]");
+        if (rm) { removeChart(rm.dataset.remove); return; }
+        const z = e.target.closest("[data-zoom]");
+        if (z) { zoom(z.dataset.zoom); return; }
+        const drop = e.target.closest("[data-drop]");
+        if (drop) drop.focus();
       });
+
+      let picking = null;
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = "image/*";
+      fileInput.hidden = true;
+      el.appendChild(fileInput);
+      fileInput.addEventListener("change", () => { if (picking && fileInput.files[0]) saveChart(picking, fileInput.files[0]); });
+
+      el.addEventListener("paste", (e) => {
+        const slot = e.target.closest && e.target.closest("[data-drop]");
+        const item = [...((e.clipboardData && e.clipboardData.items) || [])].find((i) => i.type.startsWith("image/"));
+        if (!slot || !item) return;
+        e.preventDefault();
+        e.stopPropagation();
+        saveChart(slot.dataset.drop, item.getAsFile());
+      });
+      el.addEventListener("dragover", (e) => {
+        const slot = e.target.closest("[data-drop]");
+        if (!slot) return;
+        e.preventDefault();
+        slot.classList.add("drag");
+      });
+      el.addEventListener("dragleave", (e) => { const slot = e.target.closest("[data-drop]"); if (slot) slot.classList.remove("drag"); });
+      el.addEventListener("drop", (e) => {
+        const slot = e.target.closest("[data-drop]");
+        if (!slot) return;
+        e.preventDefault();
+        slot.classList.remove("drag");
+        const f = [...(e.dataTransfer.files || [])].find((x) => x.type.startsWith("image/"));
+        if (f) saveChart(slot.dataset.drop, f);
+      });
+
+      loadCharts(list.map(({ setup }) => setup.id));
     },
   });
 })();
