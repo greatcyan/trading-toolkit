@@ -17,6 +17,10 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - R is calculated from the entry, stop and exit prices when you leave it blank.
 - Import from a CSV or a pasted table, such as an Obsidian Base export. Rows with the same trade name update the existing trade. You can also export to CSV.
 
+### Setups
+- The trading playbook: Inside Range (IR) and Outside Range (OR) setups, with the rule *Always start with one setup (cover for both directions)*.
+- Each setup has space for guidelines, notes, reminders and a sample chart. Edit `js/setups-data.js` to add them.
+
 ### Analytics
 - Pick a period (All, 30D, 90D or this year) and a symbol.
 - Headline numbers: net R, win rate, expectancy, profit factor, average win and loss, max drawdown and streaks.
@@ -73,10 +77,12 @@ Shared styles you can use: `.card`, `.tool-head`, `.tool-grid`, `.grid.g2/.g3/.g
 index.html                 app shell + journal markup
 css/styles.css             theme tokens (light/dark) and components
 js/core.js                 tool registry, tabs, routing, helpers
+js/setups-data.js          setups playbook content (edit this to add guidelines)
 js/store.js                IndexedDB storage
 js/csv.js                  CSV parse/write (journal.csv format)
 js/sync.js                 optional GitHub CSV sync
 js/app.js                  journal tool
+js/tools/setups.js         setups tool
 js/tools/analytics.js      analytics tool
 js/tools/rr-calculator.js  risk/reward tool
 ```
