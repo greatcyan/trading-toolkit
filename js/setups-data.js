@@ -180,9 +180,20 @@
             id: "or-swing-continuation",
             name: "Swing Continuation (OR entry)",
             journalName: "OR Swing Continuation Setup",
-            guidelines: [],
-            notes: [],
-            reminders: [],
+            chart: "img/setups/or-swing-continuation.svg",
+            guidelines: [
+              "Continuation of trend, entered outside the range.",
+              "Entry: confirmed breakout -> swing -> swing confirmation.",
+              "Use it when the initial breakout candle does not give good pricing to use the SL stacks.",
+              "Stacks should be present at the swing; the SL goes beyond them.",
+            ],
+            notes: [
+              "The slide's sketch marks the initial stop near the breakout level.",
+              "Because the risk is tight, the swing can pay far beyond 2R (slide example: R:R 1:6.7).",
+            ],
+            reminders: [
+              "No confirmed breakout first = no swing continuation entry.",
+            ],
           },
           {
             id: "or-extended-reversal",
