@@ -159,9 +159,22 @@
             id: "or-breakout-continuation",
             name: "Breakout / Breakdown Continuation",
             journalName: "OR Breakout / Breakdown Continuation Setup",
-            guidelines: [],
-            notes: [],
-            reminders: [],
+            chart: "img/setups/or-breakout-continuation.svg",
+            guidelines: [
+              "Continuation of trend: breakout continuation (long) or breakdown continuation (short) out of the current box.",
+              "Entry 1, BCV (Breakout, Confirmation, Validation) candles:",
+              "B: the breakout candle should ALWAYS be a confirmed close.",
+              "C: intra confirmation candle, a retest of the strong key level stacks (only if pricing is good and stacks are present).",
+              "V: intra validation candle, a break of the candle(s) high (low for shorts). That is the entry.",
+              "Entry 2, breakout of the transition structure: after the break, wait for a small transition structure and enter on the box top re-break (box bottom for shorts).",
+            ],
+            notes: [
+              "Use BCV when the breakout close candle already gives good pricing for both SL and TP.",
+              "Use the transition break when you need a structure or added stacks for the cut (SL).",
+            ],
+            reminders: [
+              "No confirmed breakout close = no BCV entry.",
+            ],
           },
           {
             id: "or-swing-continuation",
