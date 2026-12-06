@@ -42,6 +42,18 @@
   const n = (v) => (v === "" || v == null || !isFinite(Number(v)) ? null : Number(v));
   const name = (t) => (t.symbol || "?") + " - " + String(t.date || "").replace(/-/g, "") + " T" + (t.tradeNo || 1);
   const SEP = " | ";
+  const yn = (v) => (/^y/i.test(v) ? "Yes" : /^n/i.test(v) ? "No" : "");
+  // Derived columns, written for spreadsheet use and recalculated on read.
+  function plannedR(t) {
+    const e = n(t.entryPrice), s = n(t.stopPrice), tp = n(t.targetPrice);
+    if (e == null || s == null || tp == null || Math.abs(e - s) === 0) return "";
+    return Math.round((Math.abs(tp - e) / Math.abs(e - s)) * 100) / 100;
+  }
+  function minutes(t) {
+    const m = (x) => { const r = /^(\d{1,2}):(\d{2})/.exec(x || ""); return r ? Number(r[1]) * 60 + Number(r[2]) : null; };
+    const a = m(t.entryTime), b = m(t.exitTime);
+    return a == null || b == null ? "" : (b - a + 1440) % 1440;
+  }
 
   // [header, toCell(trade, ctx), fromCell(value, trade)]
   const JOURNAL_COLUMNS = [
@@ -77,6 +89,25 @@
     ["id", (t) => t.id, (v, t) => { t.id = v; }],
     ["created", (t) => (t.createdAt ? new Date(t.createdAt).toISOString() : ""), (v, t) => { t.createdAt = v ? Date.parse(v) || null : null; }],
     ["updated", (t) => (t.updatedAt ? new Date(t.updatedAt).toISOString() : ""), (v, t) => { t.updatedAt = v ? Date.parse(v) || 0 : 0; }],
+    // Backtesting fields (added Dec 2026). Appended so older files and rows stay valid: missing columns read as empty.
+    ["mode", (t) => t.mode, (v, t) => { t.mode = /^b/i.test(v) ? "Backtest" : /^d/i.test(v) ? "Demo" : /^l/i.test(v) ? "Live" : ""; }],
+    ["macro trend (m15)", (t) => t.macroTrend, (v, t) => { t.macroTrend = v; }],
+    ["micro trend (m1)", (t) => t.microTrend, (v, t) => { t.microTrend = v; }],
+    ["range state", (t) => t.rangeState, (v, t) => { t.rangeState = v; }],
+    ["range size (pts)", (t) => t.rangeSize, (v, t) => { t.rangeSize = n(v); }],
+    ["stacks", (t) => (t.stacks || []).join("; "), (v, t) => { t.stacks = v.split(";").map((s) => s.trim()).filter(Boolean); t.stackCount = t.stacks.length; }],
+    ["stack count", (t) => ((t.stacks || []).length ? t.stacks.length : ""), null],
+    ["news nearby", (t) => t.news, (v, t) => { t.news = yn(v); }],
+    ["signal candle", (t) => t.signal, (v, t) => { t.signal = v; }],
+    ["sl basis", (t) => t.slBasis, (v, t) => { t.slBasis = v; }],
+    ["followed plan", (t) => t.followedPlan, (v, t) => { t.followedPlan = yn(v); }],
+    ["planned r", (t) => plannedR(t), null],
+    ["exit reason", (t) => t.exitReason, (v, t) => { t.exitReason = v; }],
+    ["mfe r", (t) => t.mfeR, (v, t) => { t.mfeR = n(v); }],
+    ["mae r", (t) => t.maeR, (v, t) => { t.maeR = n(v); }],
+    ["hit 1r first", (t) => t.hit1R, (v, t) => { t.hit1R = yn(v); }],
+    ["minutes in trade", (t) => minutes(t), null],
+    ["emotion", (t) => t.emotion, (v, t) => { t.emotion = /^[1-5]$/.test(v) ? v : ""; }],
   ];
 
   function journalToCSV(trades, ctx) {
@@ -92,7 +123,7 @@
     const header = rows[0].map((h) => h.trim().toLowerCase());
     const idx = JOURNAL_COLUMNS.map((c) => header.indexOf(c[0]));
     return rows.slice(1).map((cells) => {
-      const t = { tags: [], charts: [] };
+      const t = { tags: [], charts: [], stacks: [] };
       JOURNAL_COLUMNS.forEach((c, i) => { if (c[2] && idx[i] >= 0) c[2]((cells[idx[i]] || "").trim(), t); });
       const paths = t._chartPaths || [], caps = t._chartCaptions || [];
       t.charts = paths.map((p, i) => ({ id: p.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), caption: caps[i] || "", path: p }));

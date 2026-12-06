@@ -5,20 +5,63 @@
   const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  const DIMENSIONS = [
-    { id: "symbol", label: "Symbol", key: (t) => t.symbol },
-    { id: "setup", label: "Trade idea", key: (t) => t.setup },
-    { id: "direction", label: "Direction", key: (t) => t.direction },
-    { id: "weekday", label: "Weekday", key: (t) => (t.date ? DAYS[dateOf(t).getDay()] : ""), order: (k) => DAYS.indexOf(k) },
-    { id: "hour", label: "Entry hour", key: (t) => (t.entryTime ? t.entryTime.slice(0, 2) + ":00" : ""), order: (k) => k },
-    { id: "session", label: "Session", key: (t) => t.session },
-    { id: "grade", label: "Grade", key: (t) => t.grade, order: (k) => k },
-    { id: "fourS", label: "4S passed", key: (t) => (t.fourS === "Yes" ? "Passed" : t.fourS === "No" ? "Not passed" : ""), order: (k) => ["Passed", "Not passed", "(not set)"].indexOf(k) },
-    { id: "entryApproach", label: "Entry approach", key: (t) => t.entryApproach },
-    { id: "entryType", label: "Entry type", key: (t) => t.entryType },
-  ];
+  const J_ = () => ITJ.journal;
+  const fixedOrder = (list) => (k) => { const i = list.indexOf(k); return i < 0 ? 99 : i; };
+  const yesNo = fixedOrder(["Yes", "No", "(not set)"]);
+  /** With the trade, against it, or sideways, for a trend value and a direction. */
+  function trendSide(trend, dir) {
+    if (!trend || !dir) return "";
+    if (trend === "Side") return "side";
+    return (trend === "Up") === (dir === "Long") ? "with" : "against";
+  }
+  const ALIGN = ["Both with trade", "M15 with, M1 not", "M1 with, M15 not", "Neither with trade"];
+  function alignment(t) {
+    const a = trendSide(t.macroTrend, t.direction), b = trendSide(t.microTrend, t.direction);
+    if (!a || !b) return "";
+    return a === "with" && b === "with" ? ALIGN[0] : a === "with" ? ALIGN[1] : b === "with" ? ALIGN[2] : ALIGN[3];
+  }
+  const STACK_BUCKETS = ["0", "1", "2", "3", "4+"];
+  const TIME_BUCKETS = ["Under 5 min", "5 to 15 min", "15 to 30 min", "30 to 60 min", "Over 1 hour"];
+  function timeBucket(t) {
+    const m = J_().minutesInTrade(t);
+    if (m == null) return "";
+    return TIME_BUCKETS[m < 5 ? 0 : m < 15 ? 1 : m < 30 ? 2 : m < 60 ? 3 : 4];
+  }
 
-  const state = { period: "all", symbol: "", dim: "symbol" };
+  // key() may return an array: the trade then counts once in each group (e.g. every stack it had).
+  const DIMENSIONS = [
+    { group: "Basics", id: "setup", label: "Setup", key: (t) => t.setup },
+    { group: "Basics", id: "symbol", label: "Symbol", key: (t) => t.symbol },
+    { group: "Basics", id: "direction", label: "Direction", key: (t) => t.direction },
+    { group: "Basics", id: "mode", label: "Mode", key: (t) => J_().modeOf(t), order: fixedOrder(["Live", "Demo", "Backtest"]) },
+    { group: "Basics", id: "weekday", label: "Weekday", key: (t) => (t.date ? DAYS[dateOf(t).getDay()] : ""), order: (k) => DAYS.indexOf(k) },
+    { group: "Basics", id: "hour", label: "Entry hour", key: (t) => (t.entryTime ? t.entryTime.slice(0, 2) + ":00" : ""), order: (k) => k },
+    { group: "Basics", id: "session", label: "Session", key: (t) => t.session },
+    { group: "Context", id: "align", label: "Trend alignment", key: alignment, order: fixedOrder(ALIGN) },
+    { group: "Context", id: "macroTrend", label: "Macro trend (M15)", key: (t) => t.macroTrend, order: fixedOrder(["Up", "Down", "Side"]) },
+    { group: "Context", id: "microTrend", label: "Micro trend (M1)", key: (t) => t.microTrend, order: fixedOrder(["Up", "Down", "Side"]) },
+    { group: "Context", id: "rangeState", label: "Range state", key: (t) => t.rangeState },
+    { group: "Context", id: "stackCount", label: "Stack count", key: (t) => (J_().stackCount(t) ? STACK_BUCKETS[Math.min(4, J_().stackCount(t))] : ""), order: fixedOrder(STACK_BUCKETS) },
+    { group: "Context", id: "stacks", label: "Stack present", key: (t) => J_().stacksOf(t) },
+    { group: "Context", id: "news", label: "News nearby", key: (t) => t.news, order: yesNo },
+    { group: "Execution", id: "entryApproach", label: "Entry type", key: (t) => t.entryApproach },
+    { group: "Execution", id: "signal", label: "Signal candle", key: (t) => t.signal },
+    { group: "Execution", id: "slBasis", label: "SL basis", key: (t) => t.slBasis },
+    { group: "Execution", id: "fourS", label: "4S passed", key: (t) => (t.fourS === "Yes" ? "Passed" : t.fourS === "No" ? "Not passed" : ""), order: fixedOrder(["Passed", "Not passed", "(not set)"]) },
+    { group: "Execution", id: "followedPlan", label: "Followed plan", key: (t) => t.followedPlan, order: yesNo },
+    { group: "Execution", id: "entryType", label: "Entry pattern", key: (t) => t.entryType },
+    { group: "Outcome", id: "exitReason", label: "How it ended", key: (t) => t.exitReason, order: fixedOrder(["TP", "SL", "BE", "Manual"]) },
+    { group: "Outcome", id: "hit1R", label: "Hit 1R first", key: (t) => t.hit1R, order: yesNo },
+    { group: "Outcome", id: "time", label: "Time in trade", key: timeBucket, order: fixedOrder(TIME_BUCKETS) },
+    { group: "Review", id: "grade", label: "Grade", key: (t) => t.grade, order: (k) => k },
+    { group: "Review", id: "emotion", label: "Emotion (1 to 5)", key: (t) => t.emotion, order: (k) => k },
+  ];
+  const MODES = [["Live", "Live"], ["Demo", "Demo"], ["Backtest", "Backtest"], ["all", "All"]];
+  const MIN_SAMPLE = 30;
+  const NO_MISTAKE = /^no mistakes?$/i;
+
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; };
+  const state = { period: "all", symbol: "", setup: "", mode: store("tt.an.mode") || "Live", dim: "setup" };
 
   function dateOf(t) { const [y, m, d] = t.date.split("-").map(Number); return new Date(y, m - 1, d); }
   const sortKey = (t) => (t.date || "") + " " + (t.entryTime || "99:99") + " " + String(t.tradeNo || 0).padStart(3, "0");
@@ -48,7 +91,8 @@
       from = d.toISOString().slice(0, 10);
     } else if (state.period === "ytd") from = now.getFullYear() + "-01-01";
     return J.trades()
-      .filter((t) => t.date && (!from || t.date >= from) && (!state.symbol || t.symbol === state.symbol))
+      .filter((t) => t.date && (!from || t.date >= from) && (!state.symbol || t.symbol === state.symbol) &&
+        (!state.setup || t.setup === state.setup) && (state.mode === "all" || J.modeOf(t) === state.mode))
       .map((t) => ({ t, r: J.rOf(t) }))
       .filter((x) => x.r != null)
       .sort((a, b) => (sortKey(a.t) < sortKey(b.t) ? -1 : 1));
@@ -154,12 +198,15 @@
   function breakdownTable(data, dim) {
     const groups = new Map();
     data.forEach((x) => {
-      const k = dim.key(x.t) || "(not set)";
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(x);
+      let keys = dim.key(x.t);
+      keys = Array.isArray(keys) ? (keys.length ? keys : ["(not set)"]) : [keys || "(not set)"];
+      keys.forEach((k) => {
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(x);
+      });
     });
     let rows = [...groups.entries()].map(([k, list]) => Object.assign({ k }, summarize(list)));
-    if (dim.order) rows.sort((a, b) => (dim.order(a.k) < dim.order(b.k) ? -1 : 1));
+    if (dim.order) rows.sort((a, b) => (a.k === "(not set)") - (b.k === "(not set)") || (dim.order(a.k) < dim.order(b.k) ? -1 : 1));
     else rows.sort((a, b) => b.net - a.net);
     const maxAbs = Math.max(0.0001, ...rows.map((r) => Math.abs(r.net)));
     return '<div class="an-table-wrap"><table class="an-table"><thead><tr><th>' + esc(dim.label) + '</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Avg R</th><th class="num">Net R</th><th class="bar-col" aria-hidden="true"></th></tr></thead><tbody>' +
@@ -189,18 +236,96 @@
     return '<div class="an-4s">' + col("4S passed", a) + col("The rest", b) + "</div>" + edge;
   }
 
+  /* Mistake cost: each tagged trade is compared with the average clean trade (tagged "No mistake", or
+     untagged when no trade uses "No mistake"). Cost = sum of (trade R − clean average) over the tag's trades. */
   function tagTable(data, overall) {
     const tags = new Map();
     data.forEach((x) => (x.t.tags || []).forEach((g) => { if (!tags.has(g)) tags.set(g, []); tags.get(g).push(x); }));
-    if (!tags.size) return '<p class="muted an-empty">Tag trades with mistakes (Late entry, FOMO…) in the trade form to see what they cost you.</p>';
-    const rows = [...tags.entries()].map(([g, list]) => Object.assign({ g }, summarize(list))).sort((a, b) => a.net - b.net);
-    return '<div class="an-table-wrap"><table class="an-table"><thead><tr><th>Tag</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Avg R</th><th class="num">vs. overall avg</th><th class="num">Net R</th></tr></thead><tbody>' +
+    if (!tags.size) return '<p class="muted an-empty">Tag trades with mistakes (Early entry, Moved SL, FOMO…) or <b>No mistake</b> in the trade form to see what each mistake costs you.</p>';
+    const explicit = data.filter((x) => (x.t.tags || []).some((g) => NO_MISTAKE.test(g)));
+    const clean = explicit.length ? explicit : data.filter((x) => !(x.t.tags || []).length);
+    const cleanAvg = clean.length ? summarize(clean).avg : overall.avg || 0;
+    const baseLabel = clean.length ? "clean trades (" + clean.length + ", avg " + fmtR(cleanAvg) + ")" : "your overall average";
+    const rows = [...tags.entries()].map(([g, list]) => {
+      const r = Object.assign({ g, clean: NO_MISTAKE.test(g) }, summarize(list));
+      r.cost = r.clean ? null : list.reduce((a, x) => a + (x.r - cleanAvg), 0);
+      return r;
+    }).sort((a, b) => (a.cost == null) - (b.cost == null) || a.cost - b.cost);
+    return '<p class="muted small an-note">Cost compares each tagged trade with ' + esc(baseLabel) + ".</p>" +
+      '<div class="an-table-wrap"><table class="an-table"><thead><tr><th>Tag</th><th class="num">Trades</th><th class="num">Win rate</th><th class="num">Avg R</th><th class="num">Net R</th><th class="num">Cost in R</th></tr></thead><tbody>' +
+      rows.map((r) =>
+        "<tr><td>" + esc(r.g) + '</td><td class="num">' + r.n + '</td><td class="num">' + (r.winRate == null ? "–" : Math.round(r.winRate * 100) + "%") +
+        '</td><td class="num ' + cls(r.avg) + '">' + esc(fmtR(r.avg)) + '</td><td class="num ' + cls(r.net) + '">' + esc(fmtR(r.net)) +
+        '</td><td class="num ' + (r.cost == null ? "" : cls(r.cost)) + '">' + (r.cost == null ? '<span class="muted">baseline</span>' : esc(fmtR(r.cost))) + "</td></tr>").join("") +
+      "</tbody></table></div>";
+  }
+
+  /* Setup scorecard: expectancy per setup, with progress toward a trustworthy sample. */
+  function setupScorecard(data) {
+    const J = ITJ.journal;
+    const groups = new Map();
+    J.playbookSetups().forEach((n) => groups.set(n, []));
+    data.forEach((x) => { const k = x.t.setup || "(no setup)"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); });
+    const rows = [...groups.entries()].filter(([, list]) => list.length || !state.setup).map(([k, list]) => {
+      const s = summarize(list);
+      const mean = (f) => { const v = list.map((x) => J.num(f(x.t))).filter((v) => v != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+      const pct = (f) => { const v = list.map((x) => f(x.t)).filter(Boolean); return v.length ? v.filter((y) => y === "Yes").length / v.length : null; };
+      return Object.assign({ k, mfe: mean((t) => t.mfeR), mae: mean((t) => t.maeR), hit1: pct((t) => t.hit1R), plan: pct((t) => t.followedPlan) }, s);
+    });
+    if (!rows.some((r) => r.n)) return '<p class="muted an-empty">No trades with an R value for this mode and period yet.</p>';
+    const p = (v) => (v == null ? "–" : Math.round(v * 100) + "%");
+    const rr = (v) => (v == null ? "–" : fmtNum(v, 2) + "R");
+    return '<div class="an-table-wrap"><table class="an-table"><thead><tr><th>Setup</th><th class="num">Sample</th><th class="num">Win rate</th><th class="num">Expectancy</th><th class="num">Net R</th><th class="num">Avg win / loss</th><th class="num">Avg MFE</th><th class="num">Avg MAE</th><th class="num">Hit 1R first</th><th class="num">Followed plan</th></tr></thead><tbody>' +
       rows.map((r) => {
-        const diff = r.avg - (overall.avg || 0);
-        return "<tr><td>" + esc(r.g) + '</td><td class="num">' + r.n + '</td><td class="num">' + (r.winRate == null ? "–" : Math.round(r.winRate * 100) + "%") +
-          '</td><td class="num ' + cls(r.avg) + '">' + esc(fmtR(r.avg)) + '</td><td class="num ' + cls(diff) + '">' + esc(fmtR(diff)) +
-          '</td><td class="num ' + cls(r.net) + '">' + esc(fmtR(r.net)) + "</td></tr>";
+        const fill = Math.min(100, (r.n / MIN_SAMPLE) * 100);
+        const ok = r.n >= MIN_SAMPLE;
+        return '<tr class="' + (r.n ? "" : "an-dim") + '"><td>' + esc(r.k.replace(/\s+Setup$/i, "")) + '</td><td class="num"><span class="an-sample' + (ok ? " ok" : "") + '" title="' +
+          (ok ? "Enough trades to trust the numbers" : "Aim for at least " + MIN_SAMPLE + " trades before trusting these numbers") + '">' + r.n + "/" + MIN_SAMPLE +
+          '<span class="an-meter"><span style="width:' + fill.toFixed(0) + '%"></span></span></span></td><td class="num">' + p(r.winRate) +
+          '</td><td class="num ' + cls(r.avg) + '"><b>' + esc(fmtR(r.avg)) + '</b></td><td class="num ' + cls(r.net) + '">' + (r.n ? esc(fmtR(r.net)) : "–") +
+          '</td><td class="num">' + esc((r.avgWin == null ? "–" : fmtR(r.avgWin)) + " / " + (r.avgLoss == null ? "–" : fmtR(r.avgLoss))) +
+          '</td><td class="num">' + rr(r.mfe) + '</td><td class="num">' + rr(r.mae) + '</td><td class="num">' + p(r.hit1) + '</td><td class="num">' + p(r.plan) + "</td></tr>";
       }).join("") + "</tbody></table></div>";
+  }
+
+  /* MFE: where price went in your favour, and which fixed target would have paid best.
+     Target test assumes a trade that never reached the target lost 1R (conservative). */
+  function mfeCard(el, data) {
+    const J = ITJ.journal;
+    const withMfe = data.filter((x) => J.num(x.t.mfeR) != null);
+    const out = el.querySelector("#an-mfe-body");
+    if (withMfe.length < 3) {
+      el.querySelector("#an-mfe-hist").innerHTML = "";
+      out.innerHTML = '<p class="muted an-empty">Fill in <b>MFE (R)</b> on at least 3 trades to see where your take profit should sit. ' + withMfe.length + " so far.</p>";
+      return;
+    }
+    const BINS = [0, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+    const counts = BINS.map(() => 0);
+    withMfe.forEach((x) => {
+      const v = J.num(x.t.mfeR);
+      let i = BINS.length - 1;
+      while (i > 0 && v < BINS[i]) i--;
+      counts[i]++;
+    });
+    barChart(el.querySelector("#an-mfe-hist"), BINS.map((b, i) => ({
+      label: i === BINS.length - 1 ? b + "+" : String(b), value: counts[i], color: b >= 1 ? "pos" : "zero",
+      title: (i === BINS.length - 1 ? b + "R or more" : b + " to " + BINS[i + 1] + "R") + ": " + counts[i] + " trade" + (counts[i] === 1 ? "" : "s"),
+    })), { aria: "MFE distribution", height: 160 });
+    const TARGETS = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5];
+    const rows = TARGETS.map((T) => {
+      const hit = withMfe.filter((x) => J.num(x.t.mfeR) >= T).length / withMfe.length;
+      return { T, hit, exp: hit * T - (1 - hit) };
+    });
+    const best = rows.reduce((a, b) => (b.exp > a.exp ? b : a));
+    // MAE of winners: how much heat winning trades took (helps judge if the stop is wider than needed).
+    const winMae = data.filter((x) => x.r > 0.05 && J.num(x.t.maeR) != null).map((x) => J.num(x.t.maeR)).sort((a, b) => a - b);
+    const p80 = winMae.length >= 5 ? winMae[Math.min(winMae.length - 1, Math.ceil(winMae.length * 0.8) - 1)] : null;
+    out.innerHTML = '<div class="an-table-wrap"><table class="an-table"><thead><tr><th>Fixed target</th><th class="num">Reached</th><th class="num">Expectancy</th></tr></thead><tbody>' +
+      rows.map((r) => '<tr class="' + (r === best ? "an-best" : "") + '"><td>' + r.T + "R" + (r === best ? ' <span class="pill ok">best</span>' : "") +
+        '</td><td class="num">' + Math.round(r.hit * 100) + '%</td><td class="num ' + cls(r.exp) + '">' + esc(fmtR(r.exp)) + "</td></tr>").join("") +
+      "</tbody></table></div>" +
+      '<p class="muted small an-note">Based on ' + withMfe.length + " trades with MFE. A trade that never reached the target is counted as −1R." +
+      (p80 != null ? " 80% of your winners went no more than <b>" + esc(fmtNum(p80, 2)) + "R</b> against you" + (p80 < 0.7 ? ", so your stop may be wider than it needs to be." : ".") : "") + "</p>";
   }
 
   function streaks(data) {
@@ -234,7 +359,7 @@
   .an .an-4s-edge { margin: 10px 0 0; font-size: 0.9rem; }
   .an .an-4s-edge b.pos { color: var(--win); } .an .an-4s-edge b.neg { color: var(--loss); }
   .an .an-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-  .an .an-filters select { width: auto; }
+  .an .an-filters select { width: auto; max-width: 240px; }
   .an .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
   .an .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
   .an .card h3 { font-size: 0.95rem; }
@@ -267,7 +392,16 @@
   .an .an-hbar .fill { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
   .an .an-hbar .fill.pos { background: var(--win); border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .an .an-hbar .fill.neg { background: var(--loss); border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .an .dims { display: flex; gap: 6px; flex-wrap: wrap; }
+  .an #an-dim { width: auto; }
+  .an .an-modebar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .an .an-note { margin: 0 0 8px; }
+  .an .an-dim td { color: var(--muted); }
+  .an .an-best td { background: var(--win-soft); }
+  .an .an-sample { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--muted); }
+  .an .an-sample.ok { color: var(--win); }
+  .an .an-meter { display: block; width: 56px; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+  .an .an-meter span { display: block; height: 100%; background: var(--warn-fg); }
+  .an .an-sample.ok .an-meter span { background: var(--win); }
   @media (max-width: 900px) { .an .two { grid-template-columns: 1fr; } }
   `;
 
@@ -278,7 +412,16 @@
     const symbols = [...new Set(J.trades().map((t) => t.symbol).filter(Boolean))].sort();
     const sel = root.querySelector("#an-symbol");
     sel.innerHTML = '<option value="">All symbols</option>' + symbols.map((s) => "<option" + (s === state.symbol ? " selected" : "") + ">" + esc(s) + "</option>").join("");
+    const setups = [...new Set(J.playbookSetups().concat(J.trades().map((t) => t.setup).filter(Boolean)))];
+    root.querySelector("#an-setup").innerHTML = '<option value="">All setups</option>' +
+      setups.map((s) => '<option value="' + esc(s) + '"' + (s === state.setup ? " selected" : "") + ">" + esc(s.replace(/\s+Setup$/i, "")) + "</option>").join("");
+    root.querySelectorAll('input[name="an-mode"]').forEach((el) => { el.checked = el.value === state.mode; });
     const data = dataset();
+    const otherModes = J.trades().filter((t) => state.mode !== "all" && J.modeOf(t) !== state.mode);
+    const bt = otherModes.filter((t) => J.modeOf(t) === "Backtest").length;
+    root.querySelector("#an-mode-note").textContent = state.mode === "all"
+      ? "Showing live, demo and backtest trades together."
+      : "Showing " + state.mode.toLowerCase() + " trades only" + (otherModes.length ? " (" + otherModes.length + " other" + (bt ? ", incl. " + bt + " backtest" + (bt === 1 ? "" : "s") : "") + " hidden)." : ".");
     const s = summarize(data);
     let cum = 0, peak = 0, maxDD = 0;
     data.forEach((x) => { cum += x.r; peak = Math.max(peak, cum); maxDD = Math.max(maxDD, peak - cum); });
@@ -315,11 +458,13 @@
     barChart(root.querySelector("#an-dist"), data.length ? dItems : [], { aria: "Distribution of R per trade" });
 
     // Breakdown
-    const dim = DIMENSIONS.find((d) => d.id === state.dim);
-    root.querySelectorAll("[data-dim]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dim === state.dim)));
+    const dim = DIMENSIONS.find((d) => d.id === state.dim) || DIMENSIONS[0];
+    root.querySelector("#an-dim").value = dim.id;
     root.querySelector("#an-breakdown").innerHTML = data.length ? breakdownTable(data, dim) : '<p class="muted an-empty">No trades in this period.</p>';
     root.querySelector("#an-tags").innerHTML = tagTable(data, s);
     root.querySelector("#an-4s").innerHTML = fourSCompare(data);
+    root.querySelector("#an-scorecard").innerHTML = setupScorecard(data);
+    mfeCard(root.querySelector("#an-mfe"), data);
     root.querySelector("#an-empty-all").hidden = J.trades().length > 0;
   }
 
@@ -344,17 +489,29 @@
               <input type="radio" name="an-period" id="an-p-ytd" value="ytd"><label for="an-p-ytd">This year</label>
             </span>
             <select id="an-symbol" aria-label="Symbol"></select>
+            <select id="an-setup" aria-label="Setup"></select>
           </div>
+        </div>
+        <div class="an-modebar">
+          <span class="seg" role="radiogroup" aria-label="Mode">
+            ${MODES.map(([v, l]) => '<input type="radio" name="an-mode" id="an-m-' + v + '" value="' + v + '"><label for="an-m-' + v + '">' + l + "</label>").join("")}
+          </span>
+          <span class="muted small" id="an-mode-note"></span>
         </div>
         <div class="card" id="an-empty-all" hidden><p>No trades yet. Log a few trades in the <a href="#journal">Journal</a>, or load the example trades there, and your analytics show up here.</p></div>
         <section class="kpis" id="an-kpis"></section>
+        <section class="card">
+          <div class="card-head"><h3>Setup scorecard</h3><span class="muted small">Expectancy per setup · aim for ${MIN_SAMPLE}+ trades each before trusting it</span></div>
+          <div id="an-scorecard"></div>
+        </section>
         <section class="card">
           <div class="card-head"><h3>Equity curve &amp; drawdown</h3><span class="muted small">Hover to see each trade</span></div>
           <div id="an-equity"></div>
         </section>
         <section class="card">
           <div class="card-head"><h3>Performance by</h3>
-            <div class="dims" role="group" aria-label="Group by">${DIMENSIONS.map((d) => '<button type="button" class="chip-btn" data-dim="' + d.id + '">' + esc(d.label) + "</button>").join("")}</div>
+            <select id="an-dim" aria-label="Group by">${[...new Set(DIMENSIONS.map((d) => d.group))].map((g) => '<optgroup label="' + esc(g) + '">' +
+              DIMENSIONS.filter((d) => d.group === g).map((d) => '<option value="' + d.id + '">' + esc(d.label) + "</option>").join("") + "</optgroup>").join("")}</select>
           </div>
           <div id="an-breakdown"></div>
         </section>
@@ -362,22 +519,25 @@
           <section class="card"><div class="card-head"><h3>Net R by month</h3></div><div id="an-monthly"></div></section>
           <section class="card"><div class="card-head"><h3>R per trade</h3><span class="muted small">How often each result happens</span></div><div id="an-dist"></div></section>
         </div>
+        <section class="card" id="an-mfe">
+          <div class="card-head"><h3>MFE: where should the target sit?</h3><span class="muted small">How far price went in your favour, in R</span></div>
+          <div class="two"><div id="an-mfe-hist"></div><div id="an-mfe-body"></div></div>
+        </section>
         <section class="card">
           <div class="card-head"><h3>4S Go / No-Go</h3><span class="muted small">Trades that passed all 4 checks vs the rest</span></div>
           <div id="an-4s"></div>
         </section>
         <section class="card">
-          <div class="card-head"><h3>Mistakes &amp; tags</h3><span class="muted small">Costliest first</span></div>
+          <div class="card-head"><h3>Mistakes &amp; tags</h3><span class="muted small">What each mistake costs in R · costliest first</span></div>
           <div id="an-tags"></div>
         </section>`;
       el.addEventListener("change", (e) => {
         if (e.target.name === "an-period") state.period = e.target.value;
         if (e.target.id === "an-symbol") state.symbol = e.target.value;
+        if (e.target.id === "an-setup") state.setup = e.target.value;
+        if (e.target.id === "an-dim") state.dim = e.target.value;
+        if (e.target.name === "an-mode") { state.mode = e.target.value; store("tt.an.mode", state.mode); }
         render();
-      });
-      el.addEventListener("click", (e) => {
-        const b = e.target.closest("[data-dim]");
-        if (b) { state.dim = b.dataset.dim; render(); }
       });
       let t = null;
       window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(render, 150); });

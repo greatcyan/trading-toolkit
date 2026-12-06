@@ -95,6 +95,9 @@
       <span id="count" class="muted small"></span>
     </div>
     <div class="filter-panel" id="filter-panel" hidden>
+      <label>Mode
+        <select id="f-mode"><option value="">All</option><option value="real">Live &amp; Demo</option><option>Live</option><option>Demo</option><option>Backtest</option></select>
+      </label>
       <label>Symbol<select id="f-symbol"></select></label>
       <label>Trade idea<select id="f-setup"></select></label>
       <label>Direction
@@ -195,6 +198,7 @@
         <h2 id="ed-title">US100 - 20261201 T1</h2>
       </div>
       <div class="sheet-actions">
+        <button class="btn ghost small" type="button" id="ed-copy-last" title="Fill mode, setup, session and context from your last saved trade">Copy last trade</button>
         <button class="btn ghost small icon" type="button" id="ed-close" aria-label="Close">✕</button>
       </div>
     </div>
@@ -213,6 +217,10 @@
 
       <section class="step">
         <h3 class="step-title"><span class="gs-num">2</span> Trade</h3>
+        <div class="field"><span>Mode <span class="hint">Backtests are kept out of your live stats</span></span>
+          <div class="chips pick" data-pick="mode" role="group" aria-label="Mode"></div>
+          <input type="hidden" id="e-mode">
+        </div>
         <div class="field"><span>Symbol</span>
           <div class="chips" id="sym-chips" role="group" aria-label="Pick a symbol"></div>
         </div>
@@ -227,15 +235,64 @@
           <label>Date<input id="e-date" type="date" required></label>
           <label>Trade # that day<input id="e-tradeNo" type="number" min="1" step="1" value="1"></label>
         </div>
-        <div class="grid g2">
-          <label>Trade idea / setup<input id="e-setup" list="dl-setups" autocomplete="off" placeholder="e.g. OR Swing Continuation Setup"></label>
-          <label>Entry time<input id="e-entryTime" type="time"></label>
+        <div class="field"><span>Setup</span>
+          <div class="chips pick" data-pick="setup" role="group" aria-label="Pick a setup"></div>
         </div>
+        <div class="grid g3">
+          <label>Setup (type any)<input id="e-setup" list="dl-setups" autocomplete="off" placeholder="e.g. OR Swing Continuation Setup"></label>
+          <label>Entry time<input id="e-entryTime" type="time"></label>
+          <div class="field"><span>Session</span><div class="chips pick" data-pick="session" role="group" aria-label="Session"></div></div>
+        </div>
+        <input type="hidden" id="e-session">
       </section>
 
       <section class="step">
-        <h3 class="step-title"><span class="gs-num">3</span> Result</h3>
-        <div class="field"><span>How many R did you make or lose? <span class="hint" id="r-hint"></span></span>
+        <h3 class="step-title"><span class="gs-num">3</span> Context <span class="hint">before entry · optional</span></h3>
+        <div class="grid g3">
+          <div class="field"><span>Macro trend (M15)</span><div class="chips pick" data-pick="macroTrend" role="group" aria-label="Macro trend M15"></div></div>
+          <div class="field"><span>Micro trend (M1)</span><div class="chips pick" data-pick="microTrend" role="group" aria-label="Micro trend M1"></div></div>
+          <div class="field"><span>News nearby?</span><div class="chips pick" data-pick="news" role="group" aria-label="News nearby"></div></div>
+        </div>
+        <div class="grid g3">
+          <div class="field"><span>Range state <span class="hint" id="range-hint"></span></span><div class="chips pick" data-pick="rangeState" role="group" aria-label="Range state"></div></div>
+          <label>Range size (points)<input id="e-rangeSize" type="number" step="any" min="0" inputmode="decimal"></label>
+        </div>
+        <div class="field"><span>Stacks present <span class="hint" id="stack-count">tap all that apply</span></span>
+          <div class="chips pick" data-pick="stacks" data-multi="1" role="group" aria-label="Stacks present"></div>
+        </div>
+        <input type="hidden" id="e-macroTrend"><input type="hidden" id="e-microTrend"><input type="hidden" id="e-news"><input type="hidden" id="e-rangeState"><input type="hidden" id="e-stacks">
+      </section>
+
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">4</span> Execution</h3>
+        <div class="grid g3">
+          <div class="field"><span>Entry type</span><div class="chips pick" data-pick="entryApproach" role="group" aria-label="Entry type"></div></div>
+          <div class="field"><span>Signal candle</span><div class="chips pick" data-pick="signal" role="group" aria-label="Signal candle"></div></div>
+          <div class="field"><span>SL basis</span><div class="chips pick" data-pick="slBasis" role="group" aria-label="Stop loss basis"></div></div>
+        </div>
+        <div class="grid g4">
+          <label>Entry price<input id="e-entryPrice" type="number" step="any" inputmode="decimal"></label>
+          <label>Stop loss<input id="e-stopPrice" type="number" step="any" inputmode="decimal"></label>
+          <label>Take profit<input id="e-targetPrice" type="number" step="any" inputmode="decimal"></label>
+          <div class="field"><span>Planned R</span><output class="calc" id="planned-r">–</output></div>
+        </div>
+        <div class="grid g2">
+          <div class="field"><span>4S passed? <small class="muted">(Setup, Signal, Stop, Sell)</small></span>
+            <span class="seg" role="radiogroup" aria-label="4S Go/No-Go passed">
+              <input type="radio" name="fourS" id="fs-yes" value="Yes"><label for="fs-yes" title="All 4 checks were ticked">Yes</label>
+              <input type="radio" name="fourS" id="fs-no" value="No"><label for="fs-no" title="Took the trade without all 4 checks">No</label>
+            </span>
+          </div>
+          <div class="field"><span>Followed the plan?</span><div class="chips pick" data-pick="followedPlan" role="group" aria-label="Followed plan"></div></div>
+        </div>
+        <input type="hidden" id="e-entryApproach"><input type="hidden" id="e-signal"><input type="hidden" id="e-slBasis"><input type="hidden" id="e-followedPlan">
+      </section>
+
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">5</span> Outcome</h3>
+        <div class="field"><span>How did it end?</span><div class="chips pick" data-pick="exitReason" role="group" aria-label="Exit reason"></div></div>
+        <input type="hidden" id="e-exitReason">
+        <div class="field"><span>Realized R <span class="hint" id="r-hint"></span></span>
           <div class="r-row">
             <div class="chips" id="r-chips" role="group" aria-label="Quick R">
               <button type="button" class="chip-btn loss" data-r="-1">−1R</button>
@@ -248,8 +305,23 @@
             <input id="e-r" class="r-input" type="number" step="any" inputmode="decimal" placeholder="R" aria-label="R multiple">
           </div>
         </div>
+        <div class="grid g4">
+          <label>MFE (R) <span class="hint" title="Maximum favourable excursion: the furthest price moved in your favour before the stop or session end">best move for you</span><input id="e-mfeR" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 2.4"></label>
+          <label>MAE (R) <span class="hint" title="Maximum adverse excursion: the furthest price moved against you, 1 = full stop">worst move against</span><input id="e-maeR" type="number" step="any" min="0" inputmode="decimal" placeholder="e.g. 0.6"></label>
+          <div class="field"><span>Hit 1R first?</span><div class="chips pick" data-pick="hit1R" role="group" aria-label="Hit 1R before the stop"></div></div>
+          <div class="field"><span>Time in trade</span><output class="calc" id="time-in-trade">–</output></div>
+        </div>
+        <input type="hidden" id="e-hit1R">
+        <div class="grid g4">
+          <label>Exit price<input id="e-exitPrice" type="number" step="any" inputmode="decimal"></label>
+          <label>Exit time<input id="e-exitTime" type="time"></label>
+          <label class="span2">Result note<input id="e-result" autocomplete="off" placeholder="e.g. BE@22:43, TP@22:52"></label>
+        </div>
+      </section>
+
+      <section class="step">
+        <h3 class="step-title"><span class="gs-num">6</span> Review</h3>
         <div class="grid g2">
-          <label>Result note<input id="e-result" autocomplete="off" placeholder="e.g. BE@22:43, TP@22:52"></label>
           <div class="field"><span>How well did you execute?</span>
             <span class="seg" role="radiogroup" aria-label="Execution grade">
               <input type="radio" name="grade" id="g-a" value="A"><label for="g-a" title="Followed the plan perfectly">A</label>
@@ -258,45 +330,26 @@
               <input type="radio" name="grade" id="g-d" value="D"><label for="g-d" title="Broke the rules">D</label>
             </span>
           </div>
-          <div class="field"><span>4S passed? <small class="muted">(Setup, Signal, Stop, Sell)</small></span>
-            <span class="seg" role="radiogroup" aria-label="4S Go/No-Go passed">
-              <input type="radio" name="fourS" id="fs-yes" value="Yes"><label for="fs-yes" title="All 4 checks were ticked">Yes</label>
-              <input type="radio" name="fourS" id="fs-no" value="No"><label for="fs-no" title="Took the trade without all 4 checks">No</label>
-            </span>
-          </div>
+          <div class="field"><span>Emotion <span class="hint">1 calm · 5 very emotional</span></span><div class="chips pick" data-pick="emotion" role="group" aria-label="Emotion 1 to 5"></div></div>
         </div>
-      </section>
-
-      <section class="step">
-        <h3 class="step-title"><span class="gs-num">4</span> Lessons</h3>
-        <label>Key takeaway<textarea id="e-takeaways" rows="2" placeholder="What did this trade teach you?"></textarea></label>
-        <div class="field"><span>Mistakes / tags <span class="hint">tap to add</span></span>
+        <input type="hidden" id="e-emotion">
+        <div class="field"><span>Mistakes <span class="hint">tap to add · pick "No mistake" for clean trades</span></span>
           <div class="chips" id="tag-chips" role="group" aria-label="Tags"></div>
           <input id="e-tags" list="dl-tags" autocomplete="off" placeholder="Or type your own, separated by commas" aria-label="Tags">
         </div>
+        <label>Key takeaway<textarea id="e-takeaways" rows="2" placeholder="What did this trade teach you?"></textarea></label>
       </section>
 
       <details class="more" id="more-details">
-        <summary>More details <span class="muted small">prices, size, P&amp;L, entry style, notes (optional)</span></summary>
+        <summary>More details <span class="muted small">size, P&amp;L, timeframe, entry pattern, notes (optional)</span></summary>
         <div class="more-body">
           <div class="grid g4">
-            <label>Entry price<input id="e-entryPrice" type="number" step="any" inputmode="decimal"></label>
-            <label>Stop loss<input id="e-stopPrice" type="number" step="any" inputmode="decimal"></label>
-            <label>Take profit<input id="e-targetPrice" type="number" step="any" inputmode="decimal"></label>
-            <label>Exit price<input id="e-exitPrice" type="number" step="any" inputmode="decimal"></label>
-          </div>
-          <p class="muted small">Leave R empty above and it's calculated from entry, stop and exit.</p>
-          <div class="grid g4">
-            <label>Exit time<input id="e-exitTime" type="time"></label>
             <label>Size (lots)<input id="e-size" type="number" step="any" inputmode="decimal"></label>
             <label>P&amp;L<input id="e-pnl" type="number" step="any" inputmode="decimal"></label>
             <label>Timeframe<input id="e-timeframe" list="dl-timeframes" autocomplete="off" placeholder="M1"></label>
+            <label>Entry pattern<input id="e-entryType" list="dl-types" autocomplete="off" placeholder="Level Re-break Entry"></label>
           </div>
-          <div class="grid g3">
-            <label>Entry approach<input id="e-entryApproach" list="dl-approaches" autocomplete="off" placeholder="Transition"></label>
-            <label>Entry type<input id="e-entryType" list="dl-types" autocomplete="off" placeholder="Level Re-break Entry"></label>
-            <label>Session<input id="e-session" list="dl-sessions" autocomplete="off" placeholder="US Open"></label>
-          </div>
+          <p class="muted small">Leave R empty and it's calculated from entry, stop and exit price.</p>
           <label>Notes<textarea id="e-notes" rows="3" placeholder="Context, plan, management, emotions…"></textarea></label>
         </div>
       </details>
@@ -307,6 +360,7 @@
       <span class="confirm" id="ed-confirm" hidden>Delete this trade? <button class="btn danger small" type="button" id="ed-delete-yes">Delete</button> <button class="btn ghost small" type="button" id="ed-delete-no">Keep</button></span>
       <span class="spacer"></span>
       <button class="btn ghost" type="button" id="ed-cancel">Cancel</button>
+      <button class="btn ghost" type="button" id="ed-save-next" title="Save, then start the next trade with the same mode, symbol, setup and session">Save &amp; add another</button>
       <button class="btn primary" type="submit">Save trade</button>
     </div>
   </form>
@@ -386,11 +440,12 @@
         <p class="muted small">One per line. These show up as quick picks in the trade form.</p>
         <div class="grid g3">
           <label>Symbols<textarea id="l-symbols" rows="6"></textarea></label>
-          <label>Trade ideas<textarea id="l-setups" rows="6"></textarea></label>
+          <label>Setups<textarea id="l-setups" rows="6"></textarea></label>
           <label>Mistake tags<textarea id="l-tags" rows="6"></textarea></label>
-          <label>Entry approaches<textarea id="l-approaches" rows="6"></textarea></label>
-          <label>Entry types<textarea id="l-types" rows="6"></textarea></label>
+          <label>Entry types<textarea id="l-approaches" rows="6"></textarea></label>
+          <label>Entry patterns<textarea id="l-types" rows="6"></textarea></label>
           <label>Sessions<textarea id="l-sessions" rows="6"></textarea></label>
+          <label>Stacks<textarea id="l-stacks" rows="6"></textarea></label>
         </div>
         <div class="row"><button class="btn ghost" type="button" id="btn-lists-save">Save lists</button></div>
       </div>
