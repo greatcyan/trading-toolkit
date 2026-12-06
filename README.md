@@ -20,7 +20,7 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 ### Setups
 - The trading playbook: Inside Range (IR) and Outside Range (OR) setups, with the rule *Always start with one setup (cover for both directions)*.
 - Each setup has space for guidelines, notes, reminders and a sample chart. Edit `js/setups-data.js` to add the text.
-- **Sample charts** are added on the Setups tab (button, paste or drop). They are kept in your browser and, when GitHub sync is set up, in the private data repo under `data/setups/`, never in this public repo. Other devices download them automatically.
+- Built-in diagrams live in `img/setups/`. **Your own sample charts** are added on the Setups tab (button, paste or drop). They are kept in your browser and, when GitHub sync is set up, in the private data repo under `data/setups/`, never in this public repo. Other devices download them automatically.
 
 ### Analytics
 - Pick a period (All, 30D, 90D or this year) and a symbol.

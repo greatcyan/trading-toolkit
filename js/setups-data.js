@@ -10,6 +10,8 @@
      ],
 
    Empty lists show as "Not added yet" on the Setups tab.
+   `chart` is an optional default sample chart in this public repo (img/setups/).
+   A chart uploaded on the Setups tab (kept in the private data repo) replaces it.
    `journalName` is the matching "Trade idea" name for the journal (not wired up yet). */
 (function () {
   "use strict";
@@ -54,6 +56,7 @@
             id: "ir-swing-continuation",
             name: "Swing Continuation (IR entry)",
             journalName: "IR Swing Continuation Setup",
+            chart: "img/setups/ir-swing-continuation.svg",
             guidelines: [
               "Continuation of trend. Shown for longs; mirror it for shorts.",
               "Prerequisite: the range is either (a) coming from a previous uptrend that stalled for a while, or (b) showing bullish price action inside the range.",

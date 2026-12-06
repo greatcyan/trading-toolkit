@@ -67,15 +67,18 @@
     try { const c = await Store.getMeta("sync", null); return window.Sync && Sync.isConfigured(c) ? c : null; } catch (e) { return null; }
   }
 
+  const defaults = new Map(); // setup id -> built-in chart path from setups-data.js
+  const chartUrl = (id) => urls.get(id) || defaults.get(id);
+
   function renderChart(id) {
     const slot = root && root.querySelector('[data-chart="' + id + '"]');
     if (!slot) return;
-    const url = urls.get(id);
+    const own = urls.get(id), url = chartUrl(id);
     slot.innerHTML = url
-      ? '<img class="su-chart-img" src="' + url + '" alt="Sample chart" data-zoom="' + esc(id) + '">' +
+      ? '<img class="su-chart-img" src="' + esc(url) + '" alt="Sample chart" data-zoom="' + esc(id) + '">' +
         '<div class="su-chart-bar"><span>Click to enlarge</span><span class="row">' +
-        '<button class="btn small ghost" type="button" data-pick="' + esc(id) + '">Replace</button>' +
-        '<button class="btn small ghost danger" type="button" data-remove="' + esc(id) + '">Remove</button></span></div>'
+        '<button class="btn small ghost" type="button" data-pick="' + esc(id) + '">' + (own ? "Replace" : "Use my own") + "</button>" +
+        (own ? '<button class="btn small ghost danger" type="button" data-remove="' + esc(id) + '">' + (defaults.has(id) ? "Reset" : "Remove") + "</button>" : "") + "</span></div>"
       : '<div class="su-empty su-chart" tabindex="0" data-drop="' + esc(id) + '" title="Click, then paste (Ctrl+V) or drop an image">' +
         "<span>Sample chart not added yet</span>" +
         '<button class="btn small ghost" type="button" data-pick="' + esc(id) + '">Add sample chart</button>' +
@@ -122,7 +125,7 @@
   }
 
   async function removeChart(id) {
-    if (!window.confirm("Remove this sample chart? It is also deleted from your private data repo.")) return;
+    if (!window.confirm("Remove your uploaded sample chart? It is also deleted from your private data repo.")) return;
     await Store.deleteMeta(metaKey(id));
     show(id, null);
     const cfg = await syncCfg();
@@ -132,11 +135,11 @@
   }
 
   function zoom(id) {
-    const url = urls.get(id);
+    const url = chartUrl(id);
     if (!url) return;
     const box = document.createElement("div");
     box.className = "su-lightbox";
-    box.innerHTML = '<img src="' + url + '" alt="Sample chart">';
+    box.innerHTML = '<img src="' + esc(url) + '" alt="Sample chart">';
     const close = () => { box.remove(); document.removeEventListener("keydown", onKey); };
     const onKey = (e) => { if (e.key === "Escape") close(); };
     box.addEventListener("click", close);
@@ -221,6 +224,7 @@
         if (f) saveChart(slot.dataset.drop, f);
       });
 
+      list.forEach(({ setup }) => { if (setup.chart) defaults.set(setup.id, setup.chart); });
       loadCharts(list.map(({ setup }) => setup.id));
     },
   });
