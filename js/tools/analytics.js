@@ -13,6 +13,7 @@
     { id: "hour", label: "Entry hour", key: (t) => (t.entryTime ? t.entryTime.slice(0, 2) + ":00" : ""), order: (k) => k },
     { id: "session", label: "Session", key: (t) => t.session },
     { id: "grade", label: "Grade", key: (t) => t.grade, order: (k) => k },
+    { id: "fourS", label: "4S passed", key: (t) => (t.fourS === "Yes" ? "Passed" : t.fourS === "No" ? "Not passed" : ""), order: (k) => ["Passed", "Not passed", "(not set)"].indexOf(k) },
     { id: "entryApproach", label: "Entry approach", key: (t) => t.entryApproach },
     { id: "entryType", label: "Entry type", key: (t) => t.entryType },
   ];
@@ -171,6 +172,23 @@
       }).join("") + "</tbody></table></div>";
   }
 
+  // 4S Go/No-Go: trades marked as passed vs every other trade (not passed or not set).
+  function fourSCompare(data) {
+    const pass = data.filter((x) => x.t.fourS === "Yes"), rest = data.filter((x) => x.t.fourS !== "Yes");
+    if (!pass.length) return '<p class="muted an-empty">Mark trades with <b>4S passed? Yes</b> in the trade form to compare them with the rest.</p>';
+    const a = summarize(pass), b = summarize(rest);
+    const wr = (x) => (x.winRate == null ? "–" : Math.round(x.winRate * 100) + "%");
+    const col = (label, x) => '<div class="an-4s-col"><span class="label">' + esc(label) + '</span><span class="muted small">' + x.n + " trade" + (x.n === 1 ? "" : "s") + "</span>" +
+      '<dl><dt>Win rate</dt><dd>' + wr(x) + '</dd><dt>Avg R</dt><dd class="' + cls(x.avg) + '">' + esc(fmtR(x.avg)) + '</dd><dt>Net R</dt><dd class="' + cls(x.net) + '">' + esc(fmtR(x.net)) + "</dd></dl></div>";
+    let edge = "";
+    if (b.n && a.avg != null && b.avg != null) {
+      const d = a.avg - b.avg;
+      edge = '<p class="an-4s-edge">4S-passed trades average <b class="' + cls(d) + '">' + esc(fmtNum(Math.abs(d), 2)) + "R</b> per trade " + (d >= 0 ? "more" : "less") + " than the rest" +
+        (a.winRate != null && b.winRate != null ? ", with a win rate " + Math.abs(Math.round((a.winRate - b.winRate) * 100)) + " points " + (a.winRate >= b.winRate ? "higher" : "lower") : "") + ".</p>";
+    }
+    return '<div class="an-4s">' + col("4S passed", a) + col("The rest", b) + "</div>" + edge;
+  }
+
   function tagTable(data, overall) {
     const tags = new Map();
     data.forEach((x) => (x.t.tags || []).forEach((g) => { if (!tags.has(g)) tags.set(g, []); tags.get(g).push(x); }));
@@ -205,6 +223,16 @@
 
   /* ---------- View ---------- */
   const STYLE = `
+  .an .an-4s { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .an .an-4s-col { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
+  .an .an-4s-col:first-child { border-color: var(--win); }
+  .an .an-4s-col .label { font-weight: 700; }
+  .an .an-4s-col dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; }
+  .an .an-4s-col dt { color: var(--muted); font-size: 0.85rem; }
+  .an .an-4s-col dd { margin: 0; text-align: right; font: 600 0.95rem/1.2 var(--font-mono); }
+  .an .an-4s-col dd.pos { color: var(--win); } .an .an-4s-col dd.neg { color: var(--loss); }
+  .an .an-4s-edge { margin: 10px 0 0; font-size: 0.9rem; }
+  .an .an-4s-edge b.pos { color: var(--win); } .an .an-4s-edge b.neg { color: var(--loss); }
   .an .an-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .an .an-filters select { width: auto; }
   .an .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
@@ -291,6 +319,7 @@
     root.querySelectorAll("[data-dim]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.dim === state.dim)));
     root.querySelector("#an-breakdown").innerHTML = data.length ? breakdownTable(data, dim) : '<p class="muted an-empty">No trades in this period.</p>';
     root.querySelector("#an-tags").innerHTML = tagTable(data, s);
+    root.querySelector("#an-4s").innerHTML = fourSCompare(data);
     root.querySelector("#an-empty-all").hidden = J.trades().length > 0;
   }
 
@@ -333,6 +362,10 @@
           <section class="card"><div class="card-head"><h3>Net R by month</h3></div><div id="an-monthly"></div></section>
           <section class="card"><div class="card-head"><h3>R per trade</h3><span class="muted small">How often each result happens</span></div><div id="an-dist"></div></section>
         </div>
+        <section class="card">
+          <div class="card-head"><h3>4S Go / No-Go</h3><span class="muted small">Trades that passed all 4 checks vs the rest</span></div>
+          <div id="an-4s"></div>
+        </section>
         <section class="card">
           <div class="card-head"><h3>Mistakes &amp; tags</h3><span class="muted small">Costliest first</span></div>
           <div id="an-tags"></div>

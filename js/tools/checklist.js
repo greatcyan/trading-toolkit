@@ -1,4 +1,4 @@
-/* Charting & analysis checklist: What / Where / When / How, tickable before each trade.
+/* Charting & analysis checklist: What / Where / When / How, then scenario planning and the 4S Go/No-Go.
    Ticks are kept in this browser only (localStorage) and cleared with Reset. */
 (function () {
   "use strict";
@@ -40,6 +40,28 @@
     },
   ];
 
+  // Trade idea creation & multiple scenario planning: run once the market open data is in.
+  const PLAN = [
+    {
+      id: "scenario", title: "Scenario check", sub: "Analyze and act on new market open data",
+      items: [
+        { id: "confirm", text: "Is price action actually CONFIRMING or REJECTING the pre-market analysis?" },
+        { id: "choosing", text: "From the multiple scenario planning, which scenario is price choosing?" },
+        { id: "bias", text: "The market is confirming one of my biases. Trade what you see, not what you think." },
+      ],
+    },
+    {
+      id: "4s", title: "4S Go / No-Go", sub: "All 4 checks = GO", go: true,
+      items: [
+        { id: "setup", text: "SETUP: valid setup with enough stacks (evidence the trade will work)." },
+        { id: "signal", text: "SIGNAL: the market says you can execute. ALWAYS A CLOSED CANDLE." },
+        { id: "stop", text: "STOP", sub: ["The idea can survive retests, swings and consolidations, if any.", "I am totally fine accepting a loss at the stop placement.", "Not all stacks are involved in the SL placement."] },
+        { id: "sell", text: "SELL", sub: ["I can easily sell for the initial business profit: 1R is a given at least.", "Price can reach the target based on navigation."] },
+      ],
+    },
+  ];
+  const ALL = SECTIONS.concat(PLAN);
+
   const STYLE = `
   .ck { display: flex; flex-direction: column; gap: 16px; }
   .ck .ck-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -60,12 +82,32 @@
   .ck label.ck-item:hover { background: var(--surface-2); }
   .ck input[type=checkbox] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--win); cursor: pointer; }
   .ck input:checked + span { color: var(--muted); }
+  .ck .ck-item-sub { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: 0.88rem; list-style: disc; }
+  .ck h2.ck-part { margin: 6px 0 0; font-size: 1.1rem; }
+  .ck .ck-go { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 4px; padding: 10px 12px; border-radius: 8px; background: var(--surface-2); }
+  .ck .ck-go b { font: 800 1rem/1 var(--font-mono); padding: 6px 10px; border-radius: 6px; background: var(--be-soft); color: var(--muted); letter-spacing: 0.06em; }
+  .ck .ck-go span { font-size: 0.88rem; color: var(--muted); }
+  .ck .ck-go.on { background: var(--win-soft); }
+  .ck .ck-go.on b { background: var(--win); color: #fff; }
+  .ck .ck-go.on span { color: var(--fg); font-weight: 600; }
+  .ck .ck-quote { margin: 0; font-style: italic; color: var(--muted); font-size: 0.9rem; }
   `;
 
   const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
   const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } };
   const itemKey = (sec, it) => sec.id + ":" + it.id;
-  const total = SECTIONS.reduce((n, s) => n + s.items.length, 0);
+  const total = ALL.reduce((n, s) => n + s.items.length, 0);
+
+  function secHtml(sec, state) {
+    return '<section class="card ck-sec" data-sec="' + sec.id + '"><div class="ck-head"><h3>' + esc(sec.title) + '</h3><span class="ck-n"></span></div>' +
+      '<p class="ck-sub">' + esc(sec.sub) + "</p><ul>" +
+      sec.items.map((it) => {
+        const k = itemKey(sec, it);
+        const sub = it.sub ? '<ul class="ck-item-sub">' + it.sub.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "";
+        return '<li><label class="ck-item"><input type="checkbox" data-k="' + esc(k) + '"' + (state[k] ? " checked" : "") + "><span>" + esc(it.text) + sub + "</span></label></li>";
+      }).join("") + "</ul>" +
+      (sec.go ? '<div class="ck-go"><b>NO-GO</b><span></span></div>' : "") + "</section>";
+  }
 
   function render(el) {
     const state = load();
@@ -73,25 +115,29 @@
       '<div class="tool-head"><div><h2>Checklist</h2><p>Charting and analysis checklist. Tick each detail before you take the trade.</p></div></div>' +
       '<div class="ck-bar"><div class="ck-progress"><span></span></div><span class="ck-count"></span>' +
       '<button type="button" class="btn" data-reset>Reset</button></div>' +
-      '<div class="ck-grid">' + SECTIONS.map((sec) =>
-        '<section class="card ck-sec" data-sec="' + sec.id + '"><div class="ck-head"><h3>' + esc(sec.title) + '</h3><span class="ck-n"></span></div>' +
-        '<p class="ck-sub">' + esc(sec.sub) + "</p><ul>" +
-        sec.items.map((it) => {
-          const k = itemKey(sec, it);
-          return '<li><label class="ck-item"><input type="checkbox" data-k="' + esc(k) + '"' + (state[k] ? " checked" : "") + "><span>" + esc(it.text) + "</span></label></li>";
-        }).join("") + "</ul></section>").join("") + "</div>";
+      '<div class="ck-grid">' + SECTIONS.map((sec) => secHtml(sec, state)).join("") + "</div>" +
+      '<h2 class="ck-part">Trade idea creation &amp; scenario planning</h2>' +
+      '<p class="ck-quote">Trade what you see, not what you think.</p>' +
+      '<div class="ck-grid">' + PLAN.map((sec) => secHtml(sec, state)).join("") + "</div>";
     update(el);
   }
 
   function update(el) {
     const state = load();
     let done = 0;
-    SECTIONS.forEach((sec) => {
+    ALL.forEach((sec) => {
       const n = sec.items.filter((it) => state[itemKey(sec, it)]).length;
+      const all = n === sec.items.length;
       done += n;
       const card = el.querySelector('[data-sec="' + sec.id + '"]');
-      card.classList.toggle("done", n === sec.items.length);
+      card.classList.toggle("done", all);
       card.querySelector(".ck-n").textContent = n + "/" + sec.items.length;
+      const go = card.querySelector(".ck-go");
+      if (go) {
+        go.classList.toggle("on", all);
+        go.querySelector("b").textContent = all ? "GO" : "NO-GO";
+        go.querySelector("span").textContent = all ? "4 checks. Act and execute on uncertainty." : (sec.items.length - n) + " of 4 checks left";
+      }
     });
     el.querySelector(".ck-progress span").style.width = (100 * done / total) + "%";
     el.querySelector(".ck-progress").classList.toggle("done", done === total);

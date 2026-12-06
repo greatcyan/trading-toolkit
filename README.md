@@ -24,7 +24,12 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 
 ### Checklist
 - Charting and analysis checklist grouped as What, Where, When and How. Tick each item before a trade; a progress bar shows how many are done.
+- Below it: **Trade idea creation & scenario planning**, a scenario check for the market open plus the **4S Go/No-Go** (Setup, Signal, Stop, Sell). A GO badge shows when all 4 are ticked.
 - Ticks are kept in this browser only. **Reset** clears them for the next trade. Edit the items in `js/tools/checklist.js`.
+
+### 4S passed (journal + analytics)
+- Each trade has an optional **4S passed?** Yes/No field. It is saved as the `4s passed` column in journal.csv; older files without the column still load.
+- Analytics shows a **4S Go / No-Go** card comparing 4S-passed trades with the rest (win rate, avg R, net R), and `4S passed` is also a Performance-by option.
 
 ### Analytics
 - Pick a period (All, 30D, 90D or this year) and a symbol.

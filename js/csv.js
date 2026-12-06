@@ -67,6 +67,7 @@
     ["size", (t) => t.size, (v, t) => { t.size = n(v); }],
     ["p&l", (t) => t.pnl, (v, t) => { t.pnl = n(v); }],
     ["grade", (t) => t.grade, (v, t) => { t.grade = v; }],
+    ["4s passed", (t) => t.fourS, (v, t) => { t.fourS = /^y/i.test(v) ? "Yes" : /^n/i.test(v) ? "No" : ""; }],
     ["tags", (t) => (t.tags || []).join("; "), (v, t) => { t.tags = v.split(";").map((s) => s.trim()).filter(Boolean); }],
     ["notes", (t) => t.notes, (v, t) => { t.notes = v; }],
     ["charts", (t, ctx) => (t.charts || []).map((c) => (ctx && ctx.chartPath ? ctx.chartPath(c) : c.id)).join(SEP),
