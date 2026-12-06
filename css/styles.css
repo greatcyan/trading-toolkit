@@ -522,3 +522,7 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 .mode-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font: 600 0.66rem/1.5 var(--font-body); letter-spacing: 0.04em; background: var(--warn-bg); color: var(--warn-fg); vertical-align: middle; }
 .mode-badge.demo { background: var(--accent-soft); color: var(--accent); }
 @media (max-width: 640px) { .span2 { grid-column: auto; } }
+
+/* Trading rules: gentle in-form warning (e.g. max 2 trades per session) */
+.rule-warn { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); font-size: 0.86rem; font-weight: 500; border-left: 3px solid currentColor; }
+.rule-warn[hidden] { display: none; }

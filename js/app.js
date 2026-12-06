@@ -671,6 +671,20 @@
     updateEditorTitle();
   }
 
+  /** Rule 4 (Trading Rules v1.0): max 2 trades per session. Live trades only; a gentle warning, never a block. */
+  const MAX_PER_SESSION = 2;
+  function sessionWarning(t) {
+    const el = $("session-warn");
+    const live = (x) => !x.mode || x.mode === "Live";
+    const others = t.session && t.date && live(t)
+      ? state.trades.filter((x) => x.id !== t.id && live(x) && x.date === t.date && x.session === t.session).length : 0;
+    el.hidden = others < MAX_PER_SESSION;
+    if (!el.hidden) {
+      el.textContent = "Rule 4: max " + MAX_PER_SESSION + " trades per session. You already have " + others + " " + t.session +
+        " trade" + (others === 1 ? "" : "s") + " on this day" + (state.editor && state.editor.isNew ? ", so this would be trade " + (others + 1) + "." : ".");
+    }
+  }
+
   function updateEditorTitle() {
     const t = readEditor();
     $("ed-title").textContent = tradeName(t);
@@ -687,6 +701,7 @@
     $("time-in-trade").textContent = mins == null ? "–" : fmtMinutes(mins);
     $("time-in-trade").title = mins == null ? "Enter entry and exit time" : "";
     $("stack-count").textContent = t.stacks.length ? t.stacks.length + " stack" + (t.stacks.length === 1 ? "" : "s") : "tap all that apply";
+    sessionWarning(t);
     const rs = rangeFromSetup(t.setup);
     $("range-hint").textContent = rs && t.rangeState && rs !== t.rangeState ? "setup says " + rs : "";
   }

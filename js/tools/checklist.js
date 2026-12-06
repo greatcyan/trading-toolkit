@@ -1,4 +1,4 @@
-/* Charting & analysis checklist: What / Where / When / How, then scenario planning and the 4S Go/No-Go.
+/* Trading Rules v1.0, then the charting & analysis checklist: What / Where / When / How, then scenario planning and the 4S Go/No-Go.
    Ticks are kept in this browser only (localStorage) and cleared with Reset. */
 (function () {
   "use strict";
@@ -62,6 +62,32 @@
   ];
   const ALL = SECTIONS.concat(PLAN);
 
+  // Trading Rules v1.0 "Sampung Utos". `then` is the hard consequence, shown highlighted.
+  const RULES = {
+    title: "Trading Rules v1.0",
+    name: "“Sampung Utos”",
+    tagline: "Having a simple set of initial rules also helps to easily adhere to them.",
+    items: [
+      { text: "Not showing up at least 10–15 minutes before session open", then: "= NO TRADE" },
+      { text: "Fixed allocation / contract size based on VAR (Value-at-Risk)." },
+      { text: "Fixed time & holding period (within 30 mins – 1 hour)." },
+      { text: "Max 2 trades per session." },
+      { text: "Required prior confirmed candle close signal before execution." },
+      { text: "Required selling half rule at 1R." },
+      { text: "Required move to breakeven and positive stops based on R-multiple / structures." },
+      { text: "Required move of trailstop to 1R–1.5R once price is near 2R." },
+      { text: "Required to immediately journal and submit chart annotations (Planned vs. Actual).", then: "No submission = BANNED TO TRADE THE NEXT DAY", note: "(isang chart lang yan pls lang)" },
+      { text: "Five straight losing days or weekly circuit breaker hit", then: "= Report to team immediately" },
+    ],
+  };
+
+  function rulesHtml() {
+    return '<section class="card ck-rules"><div class="ck-rules-head"><h3>' + esc(RULES.title) + ' <span>' + esc(RULES.name) + "</span></h3>" +
+      '<p class="ck-sub">' + esc(RULES.tagline) + "</p></div><ol>" +
+      RULES.items.map((r) => "<li><span>" + esc(r.text) + (r.then ? ' <b class="ck-then">' + esc(r.then) + "</b>" : "") +
+        (r.note ? ' <i class="ck-note">' + esc(r.note) + "</i>" : "") + "</span></li>").join("") + "</ol></section>";
+  }
+
   const STYLE = `
   .ck { display: flex; flex-direction: column; gap: 16px; }
   .ck .ck-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -90,6 +116,14 @@
   .ck .ck-go.on { background: var(--win-soft); }
   .ck .ck-go.on b { background: var(--win); color: #fff; }
   .ck .ck-go.on span { color: var(--fg); font-weight: 600; }
+  .ck .ck-rules { border-left: 4px solid var(--loss); gap: 8px; }
+  .ck .ck-rules h3 { margin: 0; font-size: 1.1rem; }
+  .ck .ck-rules h3 span { color: var(--loss); }
+  .ck .ck-rules ol { margin: 0; padding-left: 30px; columns: 2 420px; column-gap: 40px; font-size: 0.93rem; line-height: 1.4; }
+  .ck .ck-rules li { break-inside: avoid; margin-bottom: 7px; }
+  .ck .ck-rules li::marker { font: 700 0.9rem var(--font-mono); color: var(--muted); }
+  .ck .ck-then { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 5px; background: var(--loss-soft); color: var(--loss); font-weight: 700; }
+  .ck .ck-note { color: var(--muted); }
   .ck .ck-quote { margin: 0; font-style: italic; color: var(--muted); font-size: 0.9rem; }
   `;
 
@@ -113,6 +147,7 @@
     const state = load();
     el.innerHTML =
       '<div class="tool-head"><div><h2>Checklist</h2><p>Charting and analysis checklist. Tick each detail before you take the trade.</p></div></div>' +
+      rulesHtml() +
       '<div class="ck-bar"><div class="ck-progress"><span></span></div><span class="ck-count"></span>' +
       '<button type="button" class="btn" data-reset>Reset</button></div>' +
       '<div class="ck-grid">' + SECTIONS.map((sec) => secHtml(sec, state)).join("") + "</div>" +
