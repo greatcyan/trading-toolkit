@@ -7,8 +7,8 @@
   "use strict";
   const API = "https://api.github.com";
   const CSV_PATH = "data/journal.csv";
-  const EXT = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif" };
-  const MIME = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif" };
+  const EXT = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/svg+xml": "svg" };
+  const MIME = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml" };
 
   async function gh(cfg, path, opts) {
     opts = opts || {};
@@ -104,6 +104,10 @@
       repo._hasCommits = true;
     },
 
+    async deleteFile(cfg, branch, path, sha, message) {
+      await gh(cfg, contentPath(cfg, path), { method: "DELETE", body: { message, sha, branch } });
+    },
+
     async uploadCharts(cfg, branch, repo, trades, getChart, existing, onProgress) {
       const paths = new Map();
       let uploaded = 0;
@@ -186,6 +190,41 @@
         return [...byId.values()];
       }, "Sync journal from browser");
       return { uploaded, added, updated, total: r.trades, branch };
+    },
+
+    /* Setup sample charts live in data/setups/<setupId>.<ext> in the private data repo. */
+    async setupChartFiles(cfg, branch, setupId) {
+      const res = await gh(cfg, contentPath(cfg, "data/setups") + "?ref=" + encodeURIComponent(branch), { allow: [404] });
+      if (res.status === 404) return [];
+      const list = await res.json();
+      return (Array.isArray(list) ? list : []).filter((f) => f.type === "file" && f.name.replace(/\.[a-z0-9]+$/i, "") === setupId);
+    },
+
+    async putSetupChart(cfg, setupId, blob) {
+      const repo = await Sync.check(cfg);
+      const branch = Sync.branchOf(cfg, repo);
+      const path = "data/setups/" + setupId + "." + (EXT[blob.type] || "png");
+      const old = await Sync.setupChartFiles(cfg, branch, setupId);
+      const same = old.find((f) => f.path === path);
+      await Sync.putFile(cfg, branch, path, await blobToBase64(blob), same ? same.sha : null, "Sample chart for setup " + setupId, repo);
+      for (const f of old) if (f.path !== path) await Sync.deleteFile(cfg, branch, f.path, f.sha, "Replace sample chart for setup " + setupId);
+      return path;
+    },
+
+    async getSetupChart(cfg, setupId) {
+      const repo = await Sync.check(cfg);
+      const branch = Sync.branchOf(cfg, repo);
+      const f = (await Sync.setupChartFiles(cfg, branch, setupId))[0];
+      if (!f) return null;
+      const res = await gh(cfg, contentPath(cfg, f.path) + "?ref=" + encodeURIComponent(branch), { accept: "application/vnd.github.raw" });
+      const type = MIME[f.name.split(".").pop().toLowerCase()] || "image/png";
+      return { blob: new Blob([await res.arrayBuffer()], { type }), type, path: f.path };
+    },
+
+    async deleteSetupChart(cfg, setupId) {
+      const repo = await Sync.check(cfg);
+      const branch = Sync.branchOf(cfg, repo);
+      for (const f of await Sync.setupChartFiles(cfg, branch, setupId)) await Sync.deleteFile(cfg, branch, f.path, f.sha, "Remove sample chart for setup " + setupId);
     },
 
     /** Download the CSV and any charts this browser doesn't have. */
