@@ -4,14 +4,46 @@
   const { esc, toast, fmtR, fmtNum } = ITJ;
   const $ = (id) => document.getElementById(id);
 
+  // The 7 playbook setups (Setups tab) in their journal naming, e.g. "IR Range Trade Setup".
+  const PLAYBOOK_SETUPS = ((ITJ.setups && ITJ.setups.groups) || [])
+    .reduce((a, g) => a.concat((g.setups || []).map((x) => x.journalName).filter(Boolean)), []);
+  const MISTAKE_TAGS = ["No mistake", "Early entry", "Late entry", "Moved SL", "No signal", "FOMO", "Cut winner", "Revenge trade"];
   const DEFAULT_LISTS = {
     symbols: ["US100", "US30", "US500", "GER40", "HK50"],
-    setups: ["OR Swing Continuation Setup", "IR Swing Continuation Setup"],
-    approaches: ["Transition", "Semi-Aggressive", "Aggressive", "Conservative"],
+    setups: PLAYBOOK_SETUPS.length ? PLAYBOOK_SETUPS.slice() : ["OR Swing Continuation Setup", "IR Swing Continuation Setup"],
+    approaches: ["Semi-Aggressive", "Transition"],
     types: ["Level Re-break Entry", "Swing Confirmation"],
-    sessions: ["Asia", "EU Open", "US Open", "US Session"],
-    tags: ["Late entry", "Early exit", "Missed partial", "Forced trade", "Moved stop", "FOMO", "Revenge trade"],
+    sessions: ["Asia", "EU Open", "US Open"],
+    tags: MISTAKE_TAGS.slice(),
+    stacks: ["Key level", "Minor level", "Pivot", "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
   };
+  const LISTS_VERSION = 2;
+
+  /* Quick-pick chip groups in the trade form. Each writes to the input #e-<field>.
+     opts: fixed values, or list: a key of state.lists. multi: several values joined with "; ". */
+  const PICKS = {
+    mode: { opts: ["Live", "Demo", "Backtest"] },
+    setup: { list: "setups", short: (v) => v.replace(/\s+Setup$/i, "") },
+    session: { list: "sessions" },
+    macroTrend: { opts: ["Up", "Down", "Side"] },
+    microTrend: { opts: ["Up", "Down", "Side"] },
+    news: { opts: ["Yes", "No"] },
+    rangeState: { opts: ["IR", "OR"] },
+    stacks: { list: "stacks", multi: true },
+    entryApproach: { list: "approaches" },
+    signal: { opts: ["Body close", "Engulfing", "Pivot", "Hammer"] },
+    slBasis: { opts: ["Below stacks", "Box edge", "Swing"] },
+    followedPlan: { opts: ["Yes", "No"] },
+    exitReason: { opts: ["TP", "SL", "BE", "Manual"] },
+    hit1R: { opts: ["Yes", "No"] },
+    emotion: { opts: ["1", "2", "3", "4", "5"] },
+  };
+  const MULTI_SEP = "; ";
+  // Fields carried into the next trade by "Copy last trade" (prices, results and notes are not).
+  const COPY_FIELDS = ["mode", "symbol", "setup", "session", "direction", "entryApproach", "entryType", "timeframe",
+    "macroTrend", "microTrend", "news", "rangeState", "rangeSize", "stacks", "signal", "slBasis"];
+  // Fields kept by "Save & add another" and, for backtests, by every new trade.
+  const STICKY_FIELDS = ["mode", "symbol", "setup", "session", "entryApproach", "timeframe"];
   const PAGE = 150;
 
   const state = {
@@ -51,6 +83,20 @@
     return risk > 0 ? Math.round((Math.abs(tp - e) / risk) * 100) / 100 : null;
   }
   const rOf = (t) => (num(t.r) != null ? num(t.r) : computedR(t));
+  /** Trades saved before Mode existed count as Live. */
+  const modeOf = (t) => t.mode || "Live";
+  const stacksOf = (t) => (Array.isArray(t.stacks) ? t.stacks : []);
+  const stackCount = (t) => stacksOf(t).length;
+  /** Minutes between entry and exit time (wraps past midnight). */
+  function minutesInTrade(t) {
+    const m = (s) => { const x = /^(\d{1,2}):(\d{2})/.exec(s || ""); return x ? Number(x[1]) * 60 + Number(x[2]) : null; };
+    const a = m(t.entryTime), b = m(t.exitTime);
+    if (a == null || b == null) return null;
+    return (b - a + 1440) % 1440;
+  }
+  const fmtMinutes = (n) => (n == null ? "" : n < 60 ? n + " min" : Math.floor(n / 60) + "h " + String(n % 60).padStart(2, "0") + "m");
+  /** IR / OR from the setup name, e.g. "IR Range Trade Setup" -> "IR". */
+  const rangeFromSetup = (setup) => { const m = /^\s*(IR|OR)\b/i.exec(setup || ""); return m ? m[1].toUpperCase() : ""; };
   function outcome(t) {
     const r = rOf(t);
     if (r == null) return "";
@@ -104,6 +150,18 @@
       state.trades = await Store.allTrades();
       const lists = await Store.getMeta("lists", null);
       if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
+      if (lists && (await Store.getMeta("listsVersion", 1)) < LISTS_VERSION) {
+        // One-time update for backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
+        const add = (key, vals) => vals.slice().reverse().forEach((v) => {
+          if (!state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) state.lists[key].unshift(v);
+        });
+        add("setups", DEFAULT_LISTS.setups);
+        add("tags", MISTAKE_TAGS);
+        add("approaches", DEFAULT_LISTS.approaches);
+        state.lists.approaches = state.lists.approaches.filter((v) => !/^(aggressive|conservative)$/i.test(v));
+        await Store.setMeta("lists", state.lists);
+      }
+      await Store.setMeta("listsVersion", LISTS_VERSION);
     } catch (e) {
       console.error(e);
       toast("This browser blocked local storage. Trades can't be saved here.", 6000);
@@ -127,6 +185,7 @@
     state.trades.forEach((t) => {
       add("symbols", t.symbol); add("setups", t.setup); add("approaches", t.entryApproach);
       add("types", t.entryType); add("sessions", t.session); (t.tags || []).forEach((g) => add("tags", g));
+      stacksOf(t).forEach((g) => add("stacks", g));
     });
     if (changed) Store.setMeta("lists", state.lists).catch(() => {});
     return changed;
@@ -157,9 +216,11 @@
   /* ---------- Filtering, stats, list ---------- */
   function filtered() {
     const q = $("f-search").value.trim().toLowerCase();
+    const mode = $("f-mode").value;
     const sym = $("f-symbol").value, setup = $("f-setup").value, dir = $("f-direction").value, out = $("f-outcome").value;
     const from = $("f-from").value, to = $("f-to").value, withCharts = $("f-charts").checked;
     return state.trades.filter((t) => {
+      if (mode && (mode === "real" ? modeOf(t) === "Backtest" : modeOf(t) !== mode)) return false;
       if (sym && t.symbol !== sym) return false;
       if (setup && t.setup !== setup) return false;
       if (dir && t.direction !== dir) return false;
@@ -168,7 +229,7 @@
       if (to && (t.date || "") > to) return false;
       if (withCharts && !(t.charts && t.charts.length)) return false;
       if (q) {
-        const hay = [tradeName(t), t.setup, t.result, t.takeaways, t.notes, t.entryApproach, t.entryType, t.session, (t.tags || []).join(" ")].join(" ").toLowerCase();
+        const hay = [tradeName(t), t.setup, t.result, t.takeaways, t.notes, t.entryApproach, t.entryType, t.session, t.mode, t.signal, t.slBasis, t.exitReason, stacksOf(t).join(" "), (t.tags || []).join(" ")].join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -207,7 +268,7 @@
       curve.push({ t, cum });
     });
     return {
-      total: list.length, counted, wins, losses, be, net,
+      total: list.length, counted, wins, losses, be, net, backtests: list.filter((t) => modeOf(t) === "Backtest").length,
       winRate: wins + losses ? wins / (wins + losses) : null,
       avg: counted ? net / counted : null,
       pf: grossLoss > 0 ? gross / grossLoss : gross > 0 ? Infinity : null,
@@ -218,7 +279,7 @@
   function renderStats(s) {
     const cls = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
     const tiles = [
-      { label: "Trades", value: s.total.toLocaleString(), sub: s.wins + "W · " + s.losses + "L · " + s.be + " BE" },
+      { label: "Trades", value: s.total.toLocaleString(), sub: s.wins + "W · " + s.losses + "L · " + s.be + " BE" + (s.backtests ? " · " + s.backtests + " backtest" + (s.backtests === 1 ? "" : "s") : "") },
       { label: "Win rate", value: s.winRate == null ? "–" : Math.round(s.winRate * 100) + "%", sub: "excl. breakeven" },
       { label: "Net R", value: s.counted ? fmtR(s.net) : "–", cls: cls(s.net), sub: s.counted + " with R" },
       { label: "Avg R / trade", value: s.avg == null ? "–" : fmtR(s.avg), cls: cls(s.avg), sub: "expectancy" },
@@ -303,7 +364,8 @@
       const dir = (t.direction || "").toLowerCase();
       return '<tr tabindex="0" data-id="' + esc(t.id) + '" title="Click to review">' +
         "<td>" + thumb + "</td>" +
-        '<td><div class="trade-cell"><span class="sym">' + esc(t.symbol || "?") + "<small>T" + esc(t.tradeNo || 1) + "</small></span>" +
+        '<td><div class="trade-cell"><span class="sym">' + esc(t.symbol || "?") + "<small>T" + esc(t.tradeNo || 1) + "</small>" +
+            (t.mode === "Backtest" ? '<span class="mode-badge" title="Backtest">BT</span>' : t.mode === "Demo" ? '<span class="mode-badge demo" title="Demo">DEMO</span>' : "") + "</span>" +
           '<span class="when">' + esc(fmtDate(t.date)) + (t.entryTime ? " · " + esc(t.entryTime) : "") + "</span></div></td>" +
         "<td>" + (dir ? '<span class="dir-badge ' + dir + '">' + (dir === "long" ? "▲ " : "▼ ") + esc(t.direction) + "</span>" : "") + "</td>" +
         '<td class="hide-md">' + esc(t.setup || "") + "</td>" +
@@ -334,10 +396,10 @@
   }
 
   function activeFilterCount() {
-    return ["f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].filter((id) => $(id).value).length + ($("f-charts").checked ? 1 : 0);
+    return ["f-mode", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].filter((id) => $(id).value).length + ($("f-charts").checked ? 1 : 0);
   }
   function clearFilters() {
-    ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
+    ["f-search", "f-mode", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
     $("f-charts").checked = false;
     state.shown = PAGE;
     render();
@@ -383,7 +445,7 @@
     const idx = state.view.findIndex((x) => x.id === t.id);
     $("rv-prev").disabled = idx <= 0;
     $("rv-next").disabled = idx < 0 || idx >= state.view.length - 1;
-    $("rv-eyebrow").textContent = [fmtDate(t.date, true), t.session].filter(Boolean).join(" · ");
+    $("rv-eyebrow").textContent = [t.mode && t.mode !== "Live" ? t.mode : "", fmtDate(t.date, true), t.session].filter(Boolean).join(" · ");
     $("rv-title").textContent = tradeName(t);
 
     const charts = t.charts || [];
@@ -415,10 +477,18 @@
       (t.grade ? '<span class="pill">Grade ' + esc(t.grade) + "</span>" : "") +
       (t.fourS ? '<span class="pill">' + (t.fourS === "Yes" ? "4S passed" : "4S not passed") + "</span>" : "") + "</div>" +
       '<dl class="kv">' +
-      kv("Trade idea", t.setup) + kv("Entry approach", t.entryApproach) + kv("Entry type", t.entryType) +
+      kv("Mode", t.mode) + kv("Setup", t.setup) +
+      kv("Trend M15 / M1", t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
+      kv("Range", [t.rangeState, num(t.rangeSize) != null ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")) +
+      kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("News nearby", t.news) +
+      kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", t.slBasis) +
+      kv("Followed plan", t.followedPlan) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
-      kv("Result log", t.result) +
-      kv("Entry", price(t.entryPrice)) + kv("Stop loss", price(t.stopPrice)) + kv("Take profit", price(t.targetPrice)) + kv("Exit", price(t.exitPrice)) +
+      kv("Time in trade", fmtMinutes(minutesInTrade(t))) +
+      kv("How it ended", t.exitReason) + kv("Result log", t.result) +
+      kv("MFE / MAE", num(t.mfeR) != null || num(t.maeR) != null ? (num(t.mfeR) != null ? t.mfeR + "R" : "–") + " / " + (num(t.maeR) != null ? t.maeR + "R" : "–") : "") +
+      kv("Hit 1R first", t.hit1R) + kv("Emotion", t.emotion ? t.emotion + " / 5" : "") +
+      kv("Entry", price(t.entryPrice)) + kv("Stop loss", price(t.stopPrice)) + kv("Take profit", price(t.targetPrice)) + kv("Exit price", price(t.exitPrice)) +
       kv("Planned R:R", prr == null ? "" : "1 : " + prr) +
       kv("R from prices", cr == null || num(t.r) == null || cr === num(t.r) ? "" : fmtR(cr)) +
       kv("Size", t.size) + kv("P&L", num(t.pnl) == null ? "" : fmtNum(t.pnl, 2)) +
@@ -465,34 +535,67 @@
     return nums.length ? Math.max.apply(null, nums) + 1 : 1;
   }
 
+  /** The trade saved most recently (by creation time), used for sticky defaults. */
+  function lastSaved() {
+    return state.trades.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0) || (sortKey(a) < sortKey(b) ? 1 : -1))[0];
+  }
+  function pickFields(src, keys) {
+    const out = {};
+    keys.forEach((k) => { if (src && src[k] != null && src[k] !== "") out[k] = Array.isArray(src[k]) ? src[k].slice() : src[k]; });
+    return out;
+  }
+
   function openEditor(trade, prefill) {
     const isNew = !trade;
-    const last = state.trades.slice().sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : -1))[0];
+    const last = lastSaved();
+    // Mode is sticky; a backtest also carries its symbol, setup, session and entry type into the next trade.
+    const sticky = last ? (modeOf(last) === "Backtest" ? pickFields(last, STICKY_FIELDS) : pickFields(last, ["mode", "symbol"])) : {};
     const t = trade ? JSON.parse(JSON.stringify(trade)) : Object.assign({
-      id: uid(), symbol: (last && last.symbol) || state.lists.symbols[0] || "", date: todayISO(), direction: "",
+      id: uid(), symbol: state.lists.symbols[0] || "", date: todayISO(), direction: "",
       setup: "", entryApproach: "", entryType: "", session: "", timeframe: "", charts: [], tags: [],
-    }, prefill || {});
+    }, sticky, prefill || {});
     delete t._files;
     if (isNew && !(prefill && prefill.tradeNo)) t.tradeNo = nextTradeNo(t.symbol, t.date);
     state.editor = { isNew, trade: t, charts: (t.charts || []).map((c) => ({ id: c.id, caption: c.caption || "" })), removed: [] };
 
-    const set = (id, v) => { $(id).value = v == null ? "" : v; };
-    ["symbol", "date", "tradeNo", "setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime",
-      "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl", "result", "takeaways", "notes"].forEach((k) => set("e-" + k, t[k]));
-    set("e-tags", (t.tags || []).join(", "));
-    document.querySelectorAll('input[name="direction"]').forEach((el) => { el.checked = el.value === t.direction; });
-    document.querySelectorAll('input[name="grade"]').forEach((el) => { el.checked = el.value === t.grade; });
-    document.querySelectorAll('input[name="fourS"]').forEach((el) => { el.checked = el.value === t.fourS; });
+    fillEditorFields(t);
+    $("ed-copy-last").hidden = !isNew || !state.trades.length;
+    $("ed-save-next").hidden = !isNew;
     $("ed-eyebrow").textContent = isNew ? "New trade" : "Edit trade";
     $("ed-delete").hidden = isNew;
     $("ed-confirm").hidden = true;
     updateEditorTitle();
     renderChartList();
     const t2 = state.editor.trade;
-    $("more-details").open = ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl", "exitTime", "entryApproach", "entryType", "session", "timeframe", "notes"]
+    $("more-details").open = ["size", "pnl", "entryType", "timeframe", "notes"]
       .some((k) => t2[k] != null && t2[k] !== "");
     if (!$("editor").open) $("editor").showModal();
     if (prefill && prefill._files) addFiles(prefill._files);
+  }
+
+  const TEXT_FIELDS = ["setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime", "result", "takeaways", "notes",
+    "mode", "macroTrend", "microTrend", "news", "rangeState", "signal", "slBasis", "followedPlan", "exitReason", "hit1R", "emotion"];
+  const NUM_FIELDS = ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl", "rangeSize", "mfeR", "maeR"];
+
+  function fillEditorFields(t) {
+    const set = (id, v) => { $(id).value = v == null ? "" : v; };
+    ["symbol", "date", "tradeNo"].concat(TEXT_FIELDS, NUM_FIELDS).forEach((k) => set("e-" + k, t[k]));
+    set("e-stacks", stacksOf(t).join(MULTI_SEP));
+    set("e-tags", (t.tags || []).join(", "));
+    document.querySelectorAll('input[name="direction"]').forEach((el) => { el.checked = el.value === t.direction; });
+    document.querySelectorAll('input[name="grade"]').forEach((el) => { el.checked = el.value === t.grade; });
+    document.querySelectorAll('input[name="fourS"]').forEach((el) => { el.checked = el.value === t.fourS; });
+  }
+
+  /** Fill context fields from the last saved trade (for logging a run of backtests quickly). */
+  function copyLastTrade() {
+    const last = lastSaved();
+    if (!last || !state.editor) { toast("No saved trade to copy yet."); return; }
+    const t = Object.assign(readEditor(), pickFields(last, COPY_FIELDS));
+    fillEditorFields(t);
+    if (state.editor.isNew) $("e-tradeNo").value = nextTradeNo(t.symbol, t.date, t.id);
+    updateEditorTitle();
+    toast("Copied setup and context from " + tradeName(last));
   }
 
   function readEditor() {
@@ -501,8 +604,10 @@
     t.symbol = v("e-symbol").toUpperCase();
     t.date = v("e-date");
     t.tradeNo = Number(v("e-tradeNo")) || 1;
-    ["setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime", "result", "takeaways", "notes"].forEach((k) => { t[k] = v("e-" + k); });
-    ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl"].forEach((k) => { t[k] = num(v("e-" + k)); });
+    TEXT_FIELDS.forEach((k) => { t[k] = v("e-" + k); });
+    NUM_FIELDS.forEach((k) => { t[k] = num(v("e-" + k)); });
+    t.stacks = v("e-stacks").split(";").map((s) => s.trim()).filter(Boolean);
+    t.stackCount = t.stacks.length;
     t.tags = v("e-tags").split(",").map((s) => s.trim()).filter(Boolean);
     const dir = document.querySelector('input[name="direction"]:checked');
     t.direction = dir ? dir.value : "";
@@ -522,6 +627,48 @@
     const tags = $("e-tags").value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
     $("tag-chips").innerHTML = state.lists.tags.slice(0, 12).map((v) =>
       '<button type="button" class="chip-btn" data-tag="' + esc(v) + '" aria-pressed="' + tags.includes(v.toLowerCase()) + '">' + esc(v) + "</button>").join("");
+    renderPicks();
+  }
+
+  const pickValues = (field) => {
+    const raw = $("e-" + field).value;
+    return PICKS[field].multi ? raw.split(";").map((x) => x.trim()).filter(Boolean) : raw.trim() ? [raw.trim()] : [];
+  };
+  function renderPicks() {
+    document.querySelectorAll("#entry-form [data-pick]").forEach((el) => {
+      const field = el.dataset.pick, cfg = PICKS[field];
+      const cur = pickValues(field).map((x) => x.toLowerCase());
+      const opts = (cfg.opts || state.lists[cfg.list] || []).slice(0, 16);
+      el.innerHTML = opts.map((v) =>
+        '<button type="button" class="chip-btn" data-v="' + esc(v) + '" aria-pressed="' + cur.includes(v.toLowerCase()) + '"' +
+        (cfg.short ? ' title="' + esc(v) + '"' : "") + ">" + esc(cfg.short ? cfg.short(v) : v) + "</button>").join("");
+    });
+  }
+
+  /** Toggle a quick-pick chip, then apply the small automations that speed up logging. */
+  function onPick(field, value) {
+    const cfg = PICKS[field], input = $("e-" + field);
+    if (cfg.multi) {
+      const vals = pickValues(field);
+      const i = vals.findIndex((x) => x.toLowerCase() === value.toLowerCase());
+      if (i >= 0) vals.splice(i, 1); else vals.push(value);
+      input.value = vals.join(MULTI_SEP);
+    } else {
+      input.value = input.value === value ? "" : value;
+    }
+    if (field === "setup" && input.value) {
+      const rs = rangeFromSetup(input.value);
+      if (rs) $("e-rangeState").value = rs;
+    }
+    if (field === "exitReason" && input.value) {
+      const t = readEditor(), prr = plannedRR(t);
+      const setR = (r) => { if ($("e-r").value.trim() === "") $("e-r").value = r; };
+      const setExit = (p) => { if (p != null && $("e-exitPrice").value.trim() === "") $("e-exitPrice").value = p; };
+      if (value === "TP") { setExit(t.targetPrice); if (prr != null) setR(prr); }
+      if (value === "SL") { setExit(t.stopPrice); setR(-1); }
+      if (value === "BE") { setExit(t.entryPrice); setR(0); }
+    }
+    updateEditorTitle();
   }
 
   function updateEditorTitle() {
@@ -534,6 +681,14 @@
     if (prr != null) parts.push("planned 1:" + prr);
     $("r-hint").textContent = parts.join(" · ");
     $("e-r").placeholder = cr != null ? String(cr) : "auto";
+    $("planned-r").textContent = prr == null ? "–" : prr + "R";
+    $("planned-r").title = prr == null ? "Enter entry, stop and take profit" : "Reward ÷ risk from your prices";
+    const mins = minutesInTrade(t);
+    $("time-in-trade").textContent = mins == null ? "–" : fmtMinutes(mins);
+    $("time-in-trade").title = mins == null ? "Enter entry and exit time" : "";
+    $("stack-count").textContent = t.stacks.length ? t.stacks.length + " stack" + (t.stacks.length === 1 ? "" : "s") : "tap all that apply";
+    const rs = rangeFromSetup(t.setup);
+    $("range-hint").textContent = rs && t.rangeState && rs !== t.rangeState ? "setup says " + rs : "";
   }
 
   async function renderChartList() {
@@ -563,11 +718,20 @@
     toast(imgs.length === 1 ? "Chart added" : imgs.length + " charts added");
   }
 
-  async function saveEditor(ev) {
-    ev.preventDefault();
+  async function saveEditor(ev, addAnother) {
+    if (ev) ev.preventDefault();
     const ed = state.editor;
     const t = readEditor();
     if (!t.symbol || !t.date) { toast("Symbol and date are required."); return; }
+    if (t.mode === "Backtest") {
+      // Backtests are only useful when they can be compared, so the core fields are required.
+      const missing = [];
+      if (!t.setup) missing.push("setup");
+      if (!t.direction) missing.push("direction");
+      if (t.entryPrice == null || t.stopPrice == null) missing.push("entry and stop price");
+      if (rOf(t) == null && !t.exitReason) missing.push("result (R or how it ended)");
+      if (missing.length) { toast("Backtests need: " + missing.join(", ") + ".", 5000); return; }
+    }
     const dup = state.trades.find((x) => x.id !== t.id && tradeName(x) === tradeName(t));
     if (dup) { toast(tradeName(t) + " already exists. Change the trade number."); $("e-tradeNo").focus(); return; }
     try {
@@ -598,6 +762,7 @@
     toast("Saved " + tradeName(t));
     if ($("review").open) renderReview();
     autoSync(t, false);
+    if (addAnother) openEditor(null, Object.assign(pickFields(t, STICKY_FIELDS), { date: t.date }));
   }
 
   function closeEditor() {
@@ -698,6 +863,10 @@
     "trade #": "tradeNo", "trade no": "tradeNo", "entry price": "entryPrice", "stop": "stopPrice", "stop loss": "stopPrice",
     "take profit": "targetPrice", "target": "targetPrice", "exit": "exitPrice", "exit price": "exitPrice", "size": "size", "lots": "size",
     "pnl": "pnl", "p&l": "pnl", "grade": "grade", "execution grade": "grade", "4s passed": "fourS", "4s": "fourS", "tags": "tags", "mistakes / tags": "tags", "mistakes": "tags",
+    "mode": "mode", "macro trend": "macroTrend", "macro trend (m15)": "macroTrend", "micro trend": "microTrend", "micro trend (m1)": "microTrend",
+    "range state": "rangeState", "range size": "rangeSize", "range size (pts)": "rangeSize", "stacks": "stacks", "news nearby": "news", "news": "news",
+    "signal candle": "signal", "signal": "signal", "sl basis": "slBasis", "followed plan": "followedPlan", "exit reason": "exitReason",
+    "mfe r": "mfeR", "mfe": "mfeR", "mae r": "maeR", "mae": "maeR", "hit 1r first": "hit1R", "emotion": "emotion",
   };
 
   function parseDate(s) {
@@ -755,12 +924,16 @@
       if (raw.tradeNo) t.tradeNo = Number(raw.tradeNo) || t.tradeNo;
       if (!t.symbol || !t.date) { skipped++; return; }
       t.tradeNo = t.tradeNo || 1;
-      ["setup", "result", "takeaways", "notes", "entryApproach", "entryType", "session", "timeframe", "grade"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
+      ["setup", "result", "takeaways", "notes", "entryApproach", "entryType", "session", "timeframe", "grade",
+        "macroTrend", "microTrend", "rangeState", "signal", "slBasis", "exitReason", "emotion"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
+      if (raw.mode != null) t.mode = /^b/i.test(raw.mode) ? "Backtest" : /^d/i.test(raw.mode) ? "Demo" : /^l/i.test(raw.mode) ? "Live" : "";
+      ["news", "followedPlan", "hit1R"].forEach((k) => { if (raw[k] != null) t[k] = normFourS(raw[k]); });
+      if (raw.stacks != null) { t.stacks = raw.stacks.split(/[,;]/).map((s) => s.trim()).filter(Boolean); t.stackCount = t.stacks.length; }
       if (raw.direction != null) t.direction = normDirection(raw.direction);
       if (raw.fourS != null) t.fourS = normFourS(raw.fourS);
       if (raw.entryTime != null) t.entryTime = parseTime(raw.entryTime);
       if (raw.exitTime != null) t.exitTime = parseTime(raw.exitTime);
-      ["r", "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl"].forEach((k) => { if (raw[k] != null) t[k] = num(raw[k].replace(/[^0-9.\-]/g, "")); });
+      ["r", "entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "pnl", "rangeSize", "mfeR", "maeR"].forEach((k) => { if (raw[k] != null) t[k] = num(raw[k].replace(/[^0-9.\-]/g, "")); });
       if (raw.tags != null) t.tags = raw.tags.split(/[,;]/).map((s) => s.trim()).filter(Boolean);
       const name = tradeName(t);
       const cur = byName.get(name);
@@ -785,7 +958,7 @@
   }
 
   /* ---------- Settings panel ---------- */
-  const LIST_FIELDS = { symbols: "l-symbols", setups: "l-setups", approaches: "l-approaches", types: "l-types", sessions: "l-sessions", tags: "l-tags" };
+  const LIST_FIELDS = { symbols: "l-symbols", setups: "l-setups", approaches: "l-approaches", types: "l-types", sessions: "l-sessions", tags: "l-tags", stacks: "l-stacks" };
   function fillListEditors() {
     Object.entries(LIST_FIELDS).forEach(([k, id]) => { $(id).value = (state.lists[k] || []).join("\n"); });
   }
@@ -957,9 +1130,15 @@
       $("e-tags").value = tags.join(", ");
       updateEditorTitle();
     });
+    $("entry-form").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-pick] [data-v]");
+      if (b) onPick(b.closest("[data-pick]").dataset.pick, b.dataset.v);
+    });
+    $("ed-copy-last").addEventListener("click", copyLastTrade);
+    $("ed-save-next").addEventListener("click", () => saveEditor(null, true));
     $("dropzone").addEventListener("click", (e) => { if (!e.target.closest("button")) $("e-files").click(); });
 
-    ["f-search", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to", "f-charts"].forEach((id) =>
+    ["f-search", "f-mode", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to", "f-charts"].forEach((id) =>
       $(id).addEventListener(id === "f-search" ? "input" : "change", () => { state.shown = PAGE; render(); }));
     $("f-reset").addEventListener("click", clearFilters);
     $("btn-more").addEventListener("click", () => { state.shown += PAGE; render(); });
@@ -1169,7 +1348,8 @@
     openNew: (prefill) => { ITJ.go("journal"); openEditor(null, prefill); },
     lists: () => state.lists,
     trades: () => state.trades.slice(),
-    rOf, tradeName,
+    rOf, tradeName, modeOf, stacksOf, stackCount, minutesInTrade, plannedRR, num,
+    playbookSetups: () => PLAYBOOK_SETUPS.slice(),
   };
 
   ITJ.registerTool({

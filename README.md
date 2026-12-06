@@ -31,6 +31,17 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - Each trade has an optional **4S passed?** Yes/No field. It is saved as the `4s passed` column in journal.csv; older files without the column still load.
 - Analytics shows a **4S Go / No-Go** card comparing 4S-passed trades with the rest (win rate, avg R, net R), and `4S passed` is also a Performance-by option.
 
+### Backtesting fields (journal + analytics)
+- **Mode**: Live, Demo or Backtest. Trades saved before this field existed count as Live. Analytics shows Live only by default; switch to Backtest or All at the top.
+- **Context**: macro trend (M15), micro trend (M1), range state (IR/OR, filled from the setup), range size, stacks present (stack count is automatic), news nearby.
+- **Execution**: entry type (Semi-Aggressive / Transition), signal candle, SL basis, entry/SL/TP (planned R is automatic), 4S passed, followed plan.
+- **Outcome**: how it ended (TP/SL/BE/Manual fills R and exit price when empty), realized R, MFE and MAE in R, hit 1R first, time in trade (automatic).
+- **Review**: grade, emotion (1 to 5), mistake tags including "No mistake", takeaway.
+- Everything is optional except for backtests, which need setup, direction, entry, stop and a result.
+- Fast logging: **Save & add another** keeps mode, symbol, setup, session and date. **Copy last trade** fills setup and context from the last saved trade. A new trade after a backtest starts in Backtest mode.
+- New columns are appended to journal.csv (`mode` … `emotion`). Older files without them still load. `stack count`, `planned r` and `minutes in trade` are written for spreadsheets and recalculated on read.
+- Analytics adds a **Setup scorecard** (expectancy per setup with a 30-trade sample meter), more **Performance by** groupings (trend alignment, stack count, signal, SL basis, exit, time in trade, emotion…), an **MFE** card with a fixed-target test, and **Cost in R** per mistake tag.
+
 ### Analytics
 - Pick a period (All, 30D, 90D or this year) and a symbol.
 - Headline numbers: net R, win rate, expectancy, profit factor, average win and loss, max drawdown and streaks.

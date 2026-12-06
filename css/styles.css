@@ -510,3 +510,15 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 /* Owner name under the app title */
 .brand-text { display: flex; flex-direction: column; line-height: 1.15; }
 .brand-owner { font-size: 0.72rem; color: var(--muted); font-weight: 500; letter-spacing: 0.02em; white-space: nowrap; }
+
+/* Backtesting fields */
+.calc { display: block; padding: 7px 10px; border: 1px dashed var(--line); border-radius: 8px; font: 600 0.95rem/1.35 var(--font-mono); font-variant-numeric: tabular-nums; color: var(--fg); min-height: 36px; }
+.span2 { grid-column: span 2; }
+.step-title .hint { margin-left: 2px; }
+.chips.pick .chip-btn[data-v="Up"][aria-pressed="true"], .chips.pick .chip-btn[data-v="Yes"][aria-pressed="true"], .chips.pick .chip-btn[data-v="TP"][aria-pressed="true"] { background: var(--win); border-color: var(--win); color: #fff; }
+.chips.pick .chip-btn[data-v="Down"][aria-pressed="true"], .chips.pick .chip-btn[data-v="No"][aria-pressed="true"], .chips.pick .chip-btn[data-v="SL"][aria-pressed="true"] { background: var(--loss); border-color: var(--loss); color: #fff; }
+.chips.pick .chip-btn[data-v="Side"][aria-pressed="true"], .chips.pick .chip-btn[data-v="BE"][aria-pressed="true"] { background: var(--be); border-color: var(--be); color: #fff; }
+.chips.pick .chip-btn[data-v="Backtest"][aria-pressed="true"] { background: var(--warn-fg); border-color: var(--warn-fg); color: var(--surface); }
+.mode-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; font: 600 0.66rem/1.5 var(--font-body); letter-spacing: 0.04em; background: var(--warn-bg); color: var(--warn-fg); vertical-align: middle; }
+.mode-badge.demo { background: var(--accent-soft); color: var(--accent); }
+@media (max-width: 640px) { .span2 { grid-column: auto; } }
