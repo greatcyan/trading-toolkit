@@ -22,6 +22,38 @@
       "Always start with one setup (cover for both directions).",
     ],
 
+    // Entry types: shared reminders shown under the rules. banned: true makes the card stand out.
+    entryTypes: [
+      {
+        name: "Aggressive entry",
+        banned: true,
+        badge: "BANNED FOR NOW",
+        summary: "Not waiting for a confirmed closed signal candle. May become an edge enhancement later, once there are concrete rules / a playbook.",
+        items: [
+          "Breakout / breakdown: intra-break entry.",
+          "Swing / TFTS: automated or intra buy/sell order at a potential support/resistance level.",
+        ],
+      },
+      {
+        name: "Semi-aggressive entry",
+        badge: "First Offer",
+        summary: "Wait for a confirmed close signal candle (or candles).",
+        items: [
+          "Breakout / breakdown: box body close + wick close.",
+          "Swing / TFTS: pivot close (bullish/bearish hammer or doji) + engulfing close.",
+        ],
+      },
+      {
+        name: "Transition entry",
+        summary: "Wait for a consolidation / retest structure, or an engulfing candle (break of PCH/PCL).",
+        items: [
+          "Breakout / breakdown / TFTS: after the confirmed close signal, wait for a consolidation, then buy the intra-candle re-break of the same key level.",
+          "Swing: bullish retest close (bullish/bearish hammer or doji) at previous resistance turned support.",
+          "Engulfing candle: break of the previous candle high / low (PCH / PCL).",
+        ],
+      },
+    ],
+
     groups: [
       {
         code: "IR",

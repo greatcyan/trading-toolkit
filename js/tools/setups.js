@@ -15,6 +15,18 @@
   .su .su-rules { border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: var(--radius); padding: 12px 16px; }
   .su .su-rules h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 6px; }
   .su .su-rules ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
+  .su .su-entries h3 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
+  .su .su-entry-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+  .su .su-entry { gap: 8px; }
+  .su .su-entry h4 { margin: 0; font-size: 0.98rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .su .su-entry p { margin: 0; color: var(--muted); font-size: 0.88rem; }
+  .su .su-entry ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: 0.9rem; }
+  .su .su-badge { font: 700 0.7rem/1 var(--font-mono); padding: 4px 7px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); letter-spacing: 0.03em; }
+  .su .su-entry.banned { border-color: var(--loss); background: var(--loss-soft); }
+  .su .su-entry.banned h4 { color: var(--loss); }
+  .su .su-entry.banned h4 span:first-child { text-decoration: line-through; text-decoration-thickness: 2px; }
+  .su .su-entry.banned .su-badge { background: var(--loss); color: #fff; text-decoration: none; }
+  .su .su-entry.banned p, .su .su-entry.banned ul { color: var(--fg); }
   .su .su-jump { display: flex; gap: 6px; flex-wrap: wrap; }
   .su .su-group { display: flex; flex-direction: column; gap: 10px; }
   .su .su-group-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -167,6 +179,12 @@
       el.innerHTML =
         '<div class="tool-head"><div><h2>Setups</h2><p>Each setup has space for guidelines, notes, reminders and a sample chart. These will be filled in over time.</p></div></div>' +
         (data.rules.length ? '<section class="su-rules"><h3>Rules</h3><ul>' + data.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul></section>" : "") +
+        ((data.entryTypes || []).length ? '<section class="su-entries"><h3>Reminders · Entry types</h3><div class="su-entry-grid">' +
+          data.entryTypes.map((t) => '<article class="card su-entry' + (t.banned ? " banned" : "") + '"><h4>' +
+            '<span>' + esc(t.name) + "</span>" + (t.badge ? '<span class="su-badge">' + esc(t.badge) + "</span>" : "") + "</h4>" +
+            (t.summary ? "<p>" + esc(t.summary) + "</p>" : "") +
+            ((t.items || []).length ? "<ul>" + t.items.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") + "</article>").join("") +
+          "</div></section>" : "") +
         '<nav class="su-jump" aria-label="Jump to setup">' +
         list.map(({ group, setup }) => '<button type="button" class="chip-btn" data-jump="' + esc(setup.id) + '">' + esc(group.code + " · " + setup.name) + "</button>").join("") +
         "</nav>" +
