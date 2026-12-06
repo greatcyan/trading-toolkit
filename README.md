@@ -22,6 +22,10 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - Each setup has space for guidelines, notes, reminders and a sample chart. Edit `js/setups-data.js` to add the text.
 - Built-in diagrams live in `img/setups/`. **Your own sample charts** are added on the Setups tab (button, paste or drop). They are kept in your browser and, when GitHub sync is set up, in the private data repo under `data/setups/`, never in this public repo. Other devices download them automatically.
 
+### Checklist
+- Charting and analysis checklist grouped as What, Where, When and How. Tick each item before a trade; a progress bar shows how many are done.
+- Ticks are kept in this browser only. **Reset** clears them for the next trade. Edit the items in `js/tools/checklist.js`.
+
 ### Analytics
 - Pick a period (All, 30D, 90D or this year) and a symbol.
 - Headline numbers: net R, win rate, expectancy, profit factor, average win and loss, max drawdown and streaks.

@@ -1,0 +1,127 @@
+/* Charting & analysis checklist: What / Where / When / How, tickable before each trade.
+   Ticks are kept in this browser only (localStorage) and cleared with Reset. */
+(function () {
+  "use strict";
+  const { esc } = ITJ;
+  const KEY = "itj.checklist.v1";
+
+  const SECTIONS = [
+    {
+      id: "what", title: "What?", sub: "Setup and trade idea stacks for the setup",
+      items: [
+        { id: "key-level", text: "Is there a KEY LEVEL involved? Is there a MINOR LEVEL involved?" },
+        { id: "pivot", text: "Is there a PIVOT involved?" },
+        { id: "prior-raid", text: "Is there a PRIOR RAID that can fuel the move in the direction you want?" },
+        { id: "pa", text: "Is there a PRICE ACTION PATTERN / STRUCTURE supporting the trade idea?" },
+        { id: "mas", text: "How are the MAs / trend on both the MACRO (M15) and MICRO (M1)?" },
+      ],
+    },
+    {
+      id: "where", title: "Where?", sub: "Areas of the chart",
+      items: [
+        { id: "volatility", text: "Price should move EASILY AND FAST here (volatility area, path of least resistance)." },
+        { id: "targets", text: "1R is almost a given, and 2R is hit with high probability." },
+        { id: "stop", text: "A stop can go where it invalidates the trade idea and its confluences." },
+      ],
+    },
+    {
+      id: "when", title: "When?", sub: "Timing the entry",
+      items: [
+        { id: "no-open", text: "Not trading the opening candle (price discovery), except for very specific cases." },
+        { id: "close", text: "Confirmed close candle WITH PROPER CONTEXT (bullish or bearish candlestick pattern)." },
+        { id: "pricing", text: "Proper pricing from the market: entry AFTER the confirmed close signal." },
+      ],
+    },
+    {
+      id: "how", title: "How?", sub: "Execution",
+      items: [
+        { id: "order", text: "Market order entry with a predetermined Stop Loss and a Limit TP." },
+      ],
+    },
+  ];
+
+  const STYLE = `
+  .ck { display: flex; flex-direction: column; gap: 16px; }
+  .ck .ck-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .ck .ck-progress { flex: 1; min-width: 160px; height: 8px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+  .ck .ck-progress span { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+  .ck .ck-progress.done span { background: var(--win); }
+  .ck .ck-count { font: 600 0.85rem/1 var(--font-mono); color: var(--muted); white-space: nowrap; }
+  .ck .ck-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+  .ck .ck-sec { gap: 8px; }
+  .ck .ck-sec.done { border-color: var(--win); }
+  .ck .ck-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .ck .ck-head h3 { margin: 0; font-size: 1.05rem; }
+  .ck .ck-head .ck-n { font: 600 0.78rem/1 var(--font-mono); color: var(--muted); }
+  .ck .ck-sec.done .ck-n { color: var(--win); }
+  .ck .ck-sub { margin: 0; color: var(--muted); font-size: 0.85rem; }
+  .ck ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ck label.ck-item { display: flex; flex-direction: row; margin: 0; font-weight: 400; color: var(--fg); gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; cursor: pointer; font-size: 0.93rem; line-height: 1.35; }
+  .ck label.ck-item:hover { background: var(--surface-2); }
+  .ck input[type=checkbox] { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--win); cursor: pointer; }
+  .ck input:checked + span { color: var(--muted); }
+  `;
+
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* storage full or blocked */ } };
+  const itemKey = (sec, it) => sec.id + ":" + it.id;
+  const total = SECTIONS.reduce((n, s) => n + s.items.length, 0);
+
+  function render(el) {
+    const state = load();
+    el.innerHTML =
+      '<div class="tool-head"><div><h2>Checklist</h2><p>Charting and analysis checklist. Tick each detail before you take the trade.</p></div></div>' +
+      '<div class="ck-bar"><div class="ck-progress"><span></span></div><span class="ck-count"></span>' +
+      '<button type="button" class="btn" data-reset>Reset</button></div>' +
+      '<div class="ck-grid">' + SECTIONS.map((sec) =>
+        '<section class="card ck-sec" data-sec="' + sec.id + '"><div class="ck-head"><h3>' + esc(sec.title) + '</h3><span class="ck-n"></span></div>' +
+        '<p class="ck-sub">' + esc(sec.sub) + "</p><ul>" +
+        sec.items.map((it) => {
+          const k = itemKey(sec, it);
+          return '<li><label class="ck-item"><input type="checkbox" data-k="' + esc(k) + '"' + (state[k] ? " checked" : "") + "><span>" + esc(it.text) + "</span></label></li>";
+        }).join("") + "</ul></section>").join("") + "</div>";
+    update(el);
+  }
+
+  function update(el) {
+    const state = load();
+    let done = 0;
+    SECTIONS.forEach((sec) => {
+      const n = sec.items.filter((it) => state[itemKey(sec, it)]).length;
+      done += n;
+      const card = el.querySelector('[data-sec="' + sec.id + '"]');
+      card.classList.toggle("done", n === sec.items.length);
+      card.querySelector(".ck-n").textContent = n + "/" + sec.items.length;
+    });
+    el.querySelector(".ck-progress span").style.width = (100 * done / total) + "%";
+    el.querySelector(".ck-progress").classList.toggle("done", done === total);
+    el.querySelector(".ck-count").textContent = done === total ? "All " + total + " checked" : done + " of " + total + " checked";
+  }
+
+  ITJ.registerTool({
+    id: "checklist",
+    label: "Checklist",
+    order: 4,
+    mount(el) {
+      const style = document.createElement("style");
+      style.textContent = STYLE;
+      document.head.appendChild(style);
+      el.classList.add("ck");
+      render(el);
+      el.addEventListener("change", (e) => {
+        const k = e.target.dataset && e.target.dataset.k;
+        if (!k) return;
+        const state = load();
+        if (e.target.checked) state[k] = true; else delete state[k];
+        save(state);
+        update(el);
+      });
+      el.addEventListener("click", (e) => {
+        if (!e.target.closest("[data-reset]")) return;
+        save({});
+        el.querySelectorAll("input[type=checkbox]").forEach((c) => { c.checked = false; });
+        update(el);
+      });
+    },
+  });
+})();
