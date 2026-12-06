@@ -60,9 +60,10 @@
             guidelines: [
               "Context: the macro and micro trend are both sideways (side on side), inside a wide range.",
               "Trigger move: price breaks out of the micro box but stays inside the bigger range.",
+              "Trade 1: take the micro box break in its direction (breakout long, breakdown short), SL on the other side of the box.",
               "The break is too fast, too soon: about 1.5–2× your usual TP, covering the range in just a few candles instead of a trending move.",
               "Fade it at the major support or resistance level: sell the rally at strong resistance, buy the drop at strong support.",
-              "Enter only once a trigger shows at that level.",
+              "Trade 2: enter the fade only once a trigger shows at that level.",
             ],
             notes: [
               "It works because price is still inside the range and the move happened too fast, so it tends to revert.",
