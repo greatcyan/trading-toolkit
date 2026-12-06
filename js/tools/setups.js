@@ -35,8 +35,8 @@
   .su .su-chart .btn { font-style: normal; }
   .su .su-chart-img { display: block; width: 100%; border: 1px solid var(--line); border-radius: 6px; cursor: zoom-in; background: #fff; }
   .su .su-chart-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
-  .su-lightbox { position: fixed; inset: 0; z-index: 300; background: rgb(0 0 0 / 0.85); display: grid; place-items: center; padding: 24px; cursor: zoom-out; }
-  .su-lightbox img { max-width: 100%; max-height: 100%; border-radius: 6px; box-shadow: var(--shadow); background: #fff; }
+  .su-lightbox { position: fixed; inset: 0; z-index: 300; background: rgb(0 0 0 / 0.85); display: grid; place-items: center; cursor: zoom-out; }
+  .su-lightbox img { width: 95vw; height: 90vh; object-fit: contain; }
   .su .su-empty { border: 1px dashed var(--line-strong, var(--line)); border-radius: 6px; padding: 7px 10px; color: var(--muted); font-size: 0.85rem; font-style: italic; }
   `;
 
