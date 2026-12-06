@@ -32,9 +32,25 @@
             id: "ir-range-trade",
             name: "Range Trade",
             journalName: "IR Range Trade Setup",
-            guidelines: [],
-            notes: [],
-            reminders: [],
+            chart: "img/setups/ir-range-trade.svg",
+            guidelines: [
+              "Prerequisites: multiple reactions at support and resistance; wide range points (a multiple of the 2R TP); easy navigation inside the range (VA).",
+              "Buy on support: box breakout or fib support.",
+              "Sell on resistance: box breakdown or fib resistance.",
+              "Strong stacks at support (or resistance): key level, pivots, recent liquidity raid, psych level (whole number).",
+              "Before entry, check there is an easy 1R to the midpoint and an easy 2R before the box top (box bottom for shorts).",
+              "Only trade if there are clear volatility areas inside the range. Otherwise wait for price to go outside the range, or no trade.",
+            ],
+            notes: [
+              "Can come with a raid to TSA, then a fib pullback or MA remount move.",
+              "If price sets a trap and goes back into the range, watch the price action inside the range for a potential entry.",
+              "Sometimes a swing transition forms inside the range trade.",
+              "Navigation: support to midpoint to reverse fib; resistance to midpoint to fib.",
+              "Breakdown transition: price either continues lower to fill a lower imbalance area, shifts into a sideways range, or breaks the trend shift line into a downtrend.",
+            ],
+            reminders: [
+              "No clear volatility areas inside the range = no range trade.",
+            ],
           },
           {
             id: "ir-fade-bounce",
