@@ -113,6 +113,7 @@
             chart: "img/setups/ir-fvg-inversion.svg",
             guidelines: [
               "Range trade to potential continuation.",
+              "Only call it an FVG when the wicks of candle 1 and candle 3 around the volatile candle don't overlap. If they overlap there is no gap: treat it as an OTE Pullback (0.618 / 0.705 / 0.786 fib zone) instead.",
               "Only take it with strong confluence inside the inversion levels: fib 0.618 to 0.786 lining up with the imbalance and value area (VA).",
               "Wait for price to break back through the FVG (inversion), then enter on the test of that zone.",
               "Entry is still inside the range, so the first 1R should sit within the box top area.",

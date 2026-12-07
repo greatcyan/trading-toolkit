@@ -15,9 +15,14 @@
     types: ["Level Re-break Entry", "Swing Confirmation"],
     sessions: ["Asia", "EU Open", "US Open"],
     tags: MISTAKE_TAGS.slice(),
-    stacks: ["Key level", "Minor level", "Pivot", "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
+    stacks: ["Key level", "Minor level", "Pivot", "Prior raid", "PA structure", "MA", "Fib", "FVG", "OTE Pullback", "Psych level"],
   };
-  const LISTS_VERSION = 2;
+  const LISTS_VERSION = 3;
+  // Hover help for quick-pick chips whose meaning isn't obvious from the name.
+  const CHIP_TIPS = {
+    "FVG": "Fair value gap: tag it only when the wicks of candle 1 and candle 3 around the volatile candle don't overlap. If they overlap, it's an OTE Pullback instead.",
+    "OTE Pullback": "Optimal Trade Entry: a retracement into the 0.618 / 0.705 / 0.786 fib zone after a displacement candle whose wicks overlap, so there is no FVG.",
+  };
 
   /* Quick-pick chip groups in the trade form. Each writes to the input #e-<field>.
      opts: fixed values, or list: a key of state.lists. multi: several values joined with "; ". */
@@ -150,7 +155,19 @@
       state.trades = await Store.allTrades();
       const lists = await Store.getMeta("lists", null);
       if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
-      if (lists && (await Store.getMeta("listsVersion", 1)) < LISTS_VERSION) {
+      const listsVersion = lists ? await Store.getMeta("listsVersion", 1) : LISTS_VERSION;
+      if (lists && listsVersion < 3) {
+        // v3: add the FVG and OTE Pullback stacks after Fib.
+        let at = state.lists.stacks.findIndex((x) => /^fib$/i.test(x));
+        at = at >= 0 ? at + 1 : state.lists.stacks.length;
+        ["FVG", "OTE Pullback"].forEach((v) => {
+          const re = new RegExp("^" + v + "$", "i");
+          if (!state.lists.stacks.some((x) => re.test(x))) state.lists.stacks.splice(at, 0, v);
+          at = state.lists.stacks.findIndex((x) => re.test(x)) + 1;
+        });
+        await Store.setMeta("lists", state.lists);
+      }
+      if (lists && listsVersion < 2) {
         // One-time update for backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
         const add = (key, vals) => vals.slice().reverse().forEach((v) => {
           if (!state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) state.lists[key].unshift(v);
@@ -641,7 +658,7 @@
       const opts = (cfg.opts || state.lists[cfg.list] || []).slice(0, 16);
       el.innerHTML = opts.map((v) =>
         '<button type="button" class="chip-btn" data-v="' + esc(v) + '" aria-pressed="' + cur.includes(v.toLowerCase()) + '"' +
-        (cfg.short ? ' title="' + esc(v) + '"' : "") + ">" + esc(cfg.short ? cfg.short(v) : v) + "</button>").join("");
+        (CHIP_TIPS[v] ? ' title="' + esc(CHIP_TIPS[v]) + '"' : cfg.short ? ' title="' + esc(v) + '"' : "") + ">" + esc(cfg.short ? cfg.short(v) : v) + "</button>").join("");
     });
   }
 
