@@ -57,6 +57,12 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - A Liq / SL / Entry / TP price bar, a **Before you click buy or sell** checklist, **Copy trade summary**, **Log trade in journal**, Clear and Sample buttons, and a **How it calculates** section.
 - Settings are remembered in this browser; prices are not.
 
+### Share for review
+- **Settings → Backup & export → Share for review** makes one self-contained HTML file for a mentor or coach.
+- Pick a date range (or Last 7 / 30 days) and a mode (All, Live, Demo or Backtest), and choose whether to include chart images.
+- The file shows the headline stats, a per-setup table and the trade list. Click a trade to see its charts (click to zoom) and all its details, with Prev / Next.
+- It's read-only, works offline by double-clicking, makes no network calls and contains no GitHub token. Anyone you send it to can see everything in it, so share it privately.
+
 ## Where your data lives
 
 This repo is **public**, but your trades are not in it.
