@@ -50,12 +50,12 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - **Performance by** symbol, trade idea, direction, weekday, entry hour, session, grade, entry approach or entry type.
 - Net R by month, how often each R result happens, and **Mistakes & tags**, which shows what each tagged mistake costs you compared with your average trade.
 
-### Risk / Reward
-- Switch between **CFD / Index** (HK50, DE40, US30, US100, US500) and **Crypto** (BTCUSDT, ETHUSDT, SOLUSDT or any symbol).
-- CFD: position size in lots from balance × risk % (or a fixed amount), stop distance, value per point and lot step, plus an optional margin estimate.
-- Crypto: coin quantity for spot or USDT-margined perps, with the stop as a %, entry and exit fees counted in the risk, net R:R after fees, and margin at your leverage.
-- R:R, the win rate needed to break even, and 1R / 1.5R / 2R / 3R price levels.
-- **Log trade with these levels** opens a new journal entry with the prices already filled in.
+### Risk / Reward (position size calculator)
+- **Crypto** (spot and USDT perps) or **CFD / FX**, Long or Short. Capital, risk % chips, entry, stop, optional take profit and leverage chips.
+- Crypto: fee per side; shows margin required, position size, risk if stopped, stop distance, min leverage, R:R and profit net of fees, estimated liquidation (isolated) and round-trip fees.
+- CFD / FX: instrument type, account currency, contract size, pip / point size, spread, commission per lot, lot step, stop-out level and price-vs-account currency conversion. Presets for HK50, DE40, US30, US100, US500 and EURUSD (check them against your broker). Shows lots, value per pip / point, margin level at the stop and spread + commission.
+- A Liq / SL / Entry / TP price bar, a **Before you click buy or sell** checklist, **Copy trade summary**, **Log trade in journal**, Clear and Sample buttons, and a **How it calculates** section.
+- Settings are remembered in this browser; prices are not.
 
 ## Where your data lives
 

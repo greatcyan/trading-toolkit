@@ -531,3 +531,40 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 .brand-school { display: inline-flex; align-items: center; gap: 4px; font-size: 0.64rem; color: var(--muted); white-space: nowrap; margin-top: 1px; }
 .mesino-logo { display: inline-block; height: 10px; aspect-ratio: 257 / 30; background-color: var(--fg); opacity: 0.85;
   -webkit-mask: url("../img/mesino-logo.png") no-repeat center / contain; mask: url("../img/mesino-logo.png") no-repeat center / contain; }
+
+/* ======================================================================
+   v4 palette: warm charcoal, coral accent, mint for longs and profit,
+   coral-red for risk, cream for selected controls. Light theme keeps the same hues.
+   ====================================================================== */
+:root {
+  --bg: #f6f2ec; --surface: #fffdf9; --surface-2: #f1ebe2; --line: #e5ddd1; --line-strong: #d3c8b9;
+  --fg: #23201d; --muted: #736a61; --accent: #e5603f; --accent-fg: #ffffff; --accent-soft: #fbe4dc;
+  --win: #16935f; --win-fg: #ffffff; --win-soft: #def3e8; --loss: #d24a35; --loss-soft: #fbe2dc; --be: #7b736b; --be-soft: #efe9e1;
+  --warn-bg: #fbefd5; --warn-fg: #7a4d00;
+  --sel: #23201d; --sel-fg: #f6f2ec;
+  --shadow: 0 12px 40px rgb(40 30 20 / 0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161412; --surface: #211e1c; --surface-2: #2a2724; --line: #36322e; --line-strong: #47423d;
+    --fg: #f3eee7; --muted: #a59c92; --accent: #ff7452; --accent-fg: #1b1715; --accent-soft: #3a241d;
+    --win: #5fd49b; --win-fg: #10241a; --win-soft: #18302a; --loss: #ff6a55; --loss-soft: #3a1f1a; --be: #a59c92; --be-soft: #2c2825;
+    --warn-bg: #3a2e18; --warn-fg: #ffd58a;
+    --sel: #f1ece3; --sel-fg: #1b1715;
+    --shadow: 0 12px 40px rgb(0 0 0 / 0.55);
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161412; --surface: #211e1c; --surface-2: #2a2724; --line: #36322e; --line-strong: #47423d;
+  --fg: #f3eee7; --muted: #a59c92; --accent: #ff7452; --accent-fg: #1b1715; --accent-soft: #3a241d;
+  --win: #5fd49b; --win-fg: #10241a; --win-soft: #18302a; --loss: #ff6a55; --loss-soft: #3a1f1a; --be: #a59c92; --be-soft: #2c2825;
+  --warn-bg: #3a2e18; --warn-fg: #ffd58a;
+  --sel: #f1ece3; --sel-fg: #1b1715;
+  --shadow: 0 12px 40px rgb(0 0 0 / 0.55);
+}
+/* Selected chips and segments use cream (dark) / ink (light); long = mint, short = coral-red */
+.chip-btn[aria-pressed="true"], .seg input:checked + label { background: var(--sel); color: var(--sel-fg); border-color: var(--sel); }
+.chip-btn.win[aria-pressed="true"], .seg input[value="Long"]:checked + label { background: var(--win); color: var(--win-fg); border-color: var(--win); }
+.seg input[value="Short"]:checked + label, .chip-btn.loss[aria-pressed="true"] { background: var(--loss); color: #fff; border-color: var(--loss); }
+.chip-btn { border-radius: 999px; }
+.card { border-radius: 14px; }
