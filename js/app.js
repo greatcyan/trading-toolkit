@@ -171,6 +171,7 @@
     render();
     try {
       ui.guideHidden = !!(await Store.getMeta("guideHidden", false));
+      ui.guidePinned = !!(await Store.getMeta("guidePinned", false));
       ui.reviewed = !!(await Store.getMeta("reviewedOnce", false));
     } catch (e) { /* storage blocked */ }
     refreshSyncUI();
@@ -406,13 +407,14 @@
   }
 
   /* ---------- Getting-started guide & GitHub status ---------- */
-  const ui = { guideHidden: false, reviewed: false, syncCfg: null, pending: 0 };
+  const ui = { guideHidden: false, guidePinned: false, reviewed: false, syncCfg: null, pending: 0 };
   function renderGuide() {
     const s1 = state.trades.length > 0, s2 = Sync.isConfigured(ui.syncCfg), s3 = ui.reviewed;
     $("gs-1").classList.toggle("done", s1);
     $("gs-2").classList.toggle("done", s2);
     $("gs-3").classList.toggle("done", s3);
-    $("guide").hidden = ui.guideHidden || (s1 && s2 && s3);
+    // Hidden when dismissed, or when every step is done (unless it was brought back from Settings).
+    $("guide").hidden = ui.guideHidden || (s1 && s2 && s3 && !ui.guidePinned);
   }
   async function refreshSyncUI() {
     try {
@@ -1119,7 +1121,21 @@
       if (act === "github") openSettings(true);
       if (act === "clear-filters") clearFilters();
     });
-    $("guide-hide").addEventListener("click", () => { ui.guideHidden = true; Store.setMeta("guideHidden", true).catch(() => {}); renderGuide(); });
+    $("guide-hide").addEventListener("click", () => {
+      ui.guideHidden = true; ui.guidePinned = false;
+      Store.setMeta("guideHidden", true).catch(() => {}); Store.setMeta("guidePinned", false).catch(() => {});
+      renderGuide();
+      toast("Guide hidden. Bring it back any time from Settings → Show getting started guide.", 5000);
+    });
+    $("btn-show-guide").addEventListener("click", () => {
+      ui.guideHidden = false; ui.guidePinned = true;
+      Store.setMeta("guideHidden", false).catch(() => {}); Store.setMeta("guidePinned", true).catch(() => {});
+      renderGuide();
+      $("settings").close();
+      ITJ.go("journal");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      toast("Getting started guide is back on the Journal tab.");
+    });
     $("btn-filters").addEventListener("click", () => {
       const open = $("filter-panel").hidden;
       $("filter-panel").hidden = !open;
