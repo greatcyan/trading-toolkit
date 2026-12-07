@@ -526,3 +526,8 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 /* Trading rules: gentle in-form warning (e.g. max 2 trades per session) */
 .rule-warn { margin: 8px 0 0; padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); color: var(--warn-fg); font-size: 0.86rem; font-weight: 500; border-left: 3px solid currentColor; }
 .rule-warn[hidden] { display: none; }
+
+/* "Student of the Mesino Trading System" line under the owner name. The logo is a mask, so it follows the theme colour. */
+.brand-school { display: inline-flex; align-items: center; gap: 4px; font-size: 0.64rem; color: var(--muted); white-space: nowrap; margin-top: 1px; }
+.mesino-logo { display: inline-block; height: 10px; aspect-ratio: 257 / 30; background-color: var(--fg); opacity: 0.85;
+  -webkit-mask: url("../img/mesino-logo.png") no-repeat center / contain; mask: url("../img/mesino-logo.png") no-repeat center / contain; }
