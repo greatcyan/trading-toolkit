@@ -51,7 +51,9 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - Net R by month, how often each R result happens, and **Mistakes & tags**, which shows what each tagged mistake costs you compared with your average trade.
 
 ### Risk / Reward
-- Position size from balance × risk % (or a fixed amount), stop distance, value per point and lot step.
+- Switch between **CFD / Index** (HK50, DE40, US30, US100, US500) and **Crypto** (BTCUSDT, ETHUSDT, SOLUSDT or any symbol).
+- CFD: position size in lots from balance × risk % (or a fixed amount), stop distance, value per point and lot step, plus an optional margin estimate.
+- Crypto: coin quantity for spot or USDT-margined perps, with the stop as a %, entry and exit fees counted in the risk, net R:R after fees, and margin at your leverage.
 - R:R, the win rate needed to break even, and 1R / 1.5R / 2R / 3R price levels.
 - **Log trade with these levels** opens a new journal entry with the prices already filled in.
 
