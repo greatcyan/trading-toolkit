@@ -44,6 +44,10 @@
 <main class="wrap">
 <section class="view" data-view="journal">
 
+  <div class="tool-head book-head" id="book-head" hidden>
+    <div><h2>Crypto Journal</h2><p>Your crypto trades, kept apart from the index journal. H1 for context, M5 for the entry.</p></div>
+  </div>
+
   <!-- First-run guide -->
   <section class="guide" id="guide" hidden aria-label="Getting started">
     <div class="guide-head">
@@ -250,8 +254,8 @@
       <section class="step">
         <h3 class="step-title"><span class="gs-num">3</span> Context <span class="hint">before entry · optional</span></h3>
         <div class="grid g3">
-          <div class="field"><span>Macro trend (M15)</span><div class="chips pick" data-pick="macroTrend" role="group" aria-label="Macro trend M15"></div></div>
-          <div class="field"><span>Micro trend (M1)</span><div class="chips pick" data-pick="microTrend" role="group" aria-label="Micro trend M1"></div></div>
+          <div class="field"><span id="lbl-macro">Macro trend (M15)</span><div class="chips pick" data-pick="macroTrend" role="group" aria-label="Macro trend M15"></div></div>
+          <div class="field"><span id="lbl-micro">Micro trend (M1)</span><div class="chips pick" data-pick="microTrend" role="group" aria-label="Micro trend M1"></div></div>
           <div class="field"><span>News nearby?</span><div class="chips pick" data-pick="news" role="group" aria-label="News nearby"></div></div>
         </div>
         <div class="grid g3">
@@ -444,6 +448,7 @@
         <p class="muted small">One per line. These show up as quick picks in the trade form.</p>
         <div class="grid g3">
           <label>Symbols<textarea id="l-symbols" rows="6"></textarea></label>
+          <label>Crypto symbols<textarea id="l-cryptoSymbols" rows="6"></textarea></label>
           <label>Setups<textarea id="l-setups" rows="6"></textarea></label>
           <label>Mistake tags<textarea id="l-tags" rows="6"></textarea></label>
           <label>Entry types<textarea id="l-approaches" rows="6"></textarea></label>

@@ -7,7 +7,7 @@
 
   const FIELDS = [
     ["Mode", "mode"], ["Session", "session"], ["Setup", "setup"], ["Direction", "direction"],
-    ["Entry time", "entryTime"], ["Exit time", "exitTime"], ["Trend M15 / M1", (t) => (t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "")],
+    ["Entry time", "entryTime"], ["Exit time", "exitTime"], ["Trend", (t) => (t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "")],
     ["Range", (t) => [t.rangeState, t.rangeSize != null && t.rangeSize !== "" ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")],
     ["Stacks", (t) => (Array.isArray(t.stacks) && t.stacks.length ? t.stacks.join(", ") : "")], ["News nearby", "news"],
     ["Entry approach", "entryApproach"], ["Entry type", "entryType"], ["Signal candle", "signal"], ["SL basis", "slBasis"],
@@ -22,13 +22,14 @@
   const modeOf = (t) => t.mode || "Live";
 
   function filtered(opts) {
-    return ITJ.journal.trades().filter((t) => t.date &&
+    return ITJ.journal.trades(opts.book).filter((t) => t.date &&
       (!opts.from || t.date >= opts.from) && (!opts.to || t.date <= opts.to) &&
       (opts.mode === "All" || modeOf(t) === opts.mode));
   }
 
   async function build(opts) {
     const J = ITJ.journal;
+    const tf = J.timeframes(opts.book);
     const list = filtered(opts).sort((a, b) => ((a.date || "") + (a.entryTime || "") < (b.date || "") + (b.entryTime || "") ? -1 : 1));
     const charts = {};
     let images = 0;
@@ -41,18 +42,18 @@
     const trades = list.map((t) => ({
       name: J.tradeName(t), date: t.date, symbol: t.symbol, r: J.rOf(t), tags: t.tags || [],
       takeaways: t.takeaways || "", notes: t.notes || "", direction: t.direction || "", setup: t.setup || "", mode: modeOf(t),
-      details: FIELDS.map(([label, key]) => [label, typeof key === "function" ? key(t) : t[key]]).filter(([, v]) => v != null && v !== ""),
+      details: FIELDS.map(([label, key]) => [label === "Trend" ? "Trend " + tf.macro + " / " + tf.micro : label, typeof key === "function" ? key(t) : t[key]]).filter(([, v]) => v != null && v !== ""),
       charts: (t.charts || []).filter((c) => charts[c.id]).map((c) => ({ id: c.id, caption: c.caption || "" })),
     }));
     const owner = (document.querySelector(".brand-owner") || {}).textContent || "";
-    const data = { owner, exportedAt: new Date().toISOString(), from: opts.from, to: opts.to, mode: opts.mode, trades, charts };
+    const data = { owner, book: opts.book === "crypto" ? "Crypto" : "", exportedAt: new Date().toISOString(), from: opts.from, to: opts.to, mode: opts.mode, trades, charts };
     return { html: reportHTML(data), count: trades.length, images };
   }
 
   /* ---------- The report file ---------- */
   function reportHTML(data) {
     const json = JSON.stringify(data).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-    const title = "Trading journal review" + (data.owner ? " · " + data.owner : "");
+    const title = (data.book === "Crypto" ? "Crypto journal review" : "Trading journal review") + (data.owner ? " · " + data.owner : "");
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -63,7 +64,7 @@
 <style>${REPORT_CSS}</style>
 </head>
 <body>
-<header class="top"><div><h1>Trading journal review</h1><p id="meta"></p></div><span class="ro">Read-only</span></header>
+<header class="top"><div><h1>${data.book === "Crypto" ? "Crypto journal review" : "Trading journal review"}</h1><p id="meta"></p></div><span class="ro">Read-only</span></header>
 <main>
 <section class="kpis" id="kpis"></section>
 <section class="card"><h2>By setup</h2><div id="setups"></div></section>
@@ -176,6 +177,7 @@ renderList();
         <h2>Share for review</h2>
         <p class="muted small">Creates one HTML file with your trades, stats and chart images. Your reviewer opens it in any browser, even offline. It is read-only and holds no GitHub token.</p>
         <div class="rs-grid">
+          <label>Journal<select id="rs-book"><option value="indices">Indices</option><option value="crypto">Crypto</option></select></label>
           <label>From<input type="date" id="rs-from"></label>
           <label>To<input type="date" id="rs-to"></label>
           <label>Mode<select id="rs-mode"><option>All</option><option>Live</option><option>Demo</option><option>Backtest</option></select></label>
@@ -200,7 +202,7 @@ renderList();
       .review-share .rs-form { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
       .review-share h2 { margin: 0; font-size: 1.15rem; }
       .review-share p { margin: 0; }
-      .review-share .rs-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+      .review-share .rs-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 10px; }
       @media (max-width: 480px) { .review-share .rs-grid { grid-template-columns: 1fr 1fr; } }
       .review-share .chips { display: flex; gap: 6px; flex-wrap: wrap; }
       .review-share .rs-check { flex-direction: row; align-items: center; gap: 8px; color: var(--fg); font-size: 0.9rem; }
@@ -209,7 +211,7 @@ renderList();
       .review-share .rs-actions { justify-content: flex-end; }`;
     document.head.appendChild(style);
     const $ = (id) => dlg.querySelector("#" + id);
-    const opts = () => ({ from: $("rs-from").value, to: $("rs-to").value, mode: $("rs-mode").value, charts: $("rs-charts").checked });
+    const opts = () => ({ book: $("rs-book").value, from: $("rs-from").value, to: $("rs-to").value, mode: $("rs-mode").value, charts: $("rs-charts").checked });
     const count = () => {
       const list = filtered(opts());
       const imgs = list.reduce((n, t) => n + (t.charts || []).length, 0);
@@ -232,7 +234,7 @@ renderList();
       try {
         const o = opts();
         const { html, count: n, images } = await build(o);
-        const name = "trading-journal-review-" + (o.mode === "All" ? "" : o.mode.toLowerCase() + "-") + (o.from || o.to ? (o.from || "start") + "_to_" + (o.to || today()) : today()) + ".html";
+        const name = (o.book === "crypto" ? "crypto-journal-review-" : "trading-journal-review-") + (o.mode === "All" ? "" : o.mode.toLowerCase() + "-") + (o.from || o.to ? (o.from || "start") + "_to_" + (o.to || today()) : today()) + ".html";
         const a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([html], { type: "text/html" }));
         a.download = name;
@@ -250,6 +252,7 @@ renderList();
 
   function openShare() {
     const d = dialog();
+    d.querySelector("#rs-book").value = ITJ.journal.book();
     d._count();
     d.showModal();
   }

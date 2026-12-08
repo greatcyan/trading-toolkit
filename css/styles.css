@@ -569,3 +569,4 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 .chip-btn { border-radius: 999px; }
 .card { border-radius: 14px; }
 .set-help { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 2px 4px; }
+.book-head { margin-bottom: 14px; }

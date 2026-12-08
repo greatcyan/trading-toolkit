@@ -10,6 +10,7 @@
   const MISTAKE_TAGS = ["No mistake", "Early entry", "Late entry", "Moved SL", "No signal", "FOMO", "Cut winner", "Revenge trade"];
   const DEFAULT_LISTS = {
     symbols: ["US100", "US30", "US500", "GER40", "HK50"],
+    cryptoSymbols: ["BTC", "ETH", "CVX", "NES", "PIEVERSE", "MMT", "NIGHT", "DGAI", "INIT", "ROBO"],
     setups: PLAYBOOK_SETUPS.length ? PLAYBOOK_SETUPS.slice() : ["OR Swing Continuation Setup", "IR Swing Continuation Setup"],
     approaches: ["Semi-Aggressive", "Transition"],
     types: ["Level Re-break Entry", "Swing Confirmation"],
@@ -46,8 +47,16 @@
   const STICKY_FIELDS = ["mode", "symbol", "setup", "session", "entryApproach", "timeframe"];
   const PAGE = 150;
 
+  /* Two separate journals share this view: "indices" (Journal tab) and "crypto" (Crypto Journal tab).
+     state.all holds every trade; state.trades is the active journal's trades (read-only copy). */
+  const BOOKS = {
+    indices: { tab: "journal", label: "Journal", symKey: "symbols", macro: "M15", micro: "M1", tf: "M1" },
+    crypto: { tab: "crypto", label: "Crypto Journal", symKey: "cryptoSymbols", macro: "H1", micro: "M5", tf: "M5" },
+  };
+  const bookOf = (t) => (t && t.book === "crypto" ? "crypto" : "indices");
   const state = {
-    trades: [],
+    all: [],
+    book: "indices",
     lists: JSON.parse(JSON.stringify(DEFAULT_LISTS)),
     sort: { key: "date", dir: -1 },
     view: [],
@@ -55,6 +64,14 @@
     review: { id: null, chart: 0 },
     editor: null, // { trade, charts:[{id, caption, blob?, url, isNew}], removed:[] }
   };
+  Object.defineProperty(state, "trades", { get: () => state.all.filter((t) => bookOf(t) === state.book) });
+  const B = () => BOOKS[state.book];
+  /** Replace or add trades in state.all by id. */
+  function upsertAll(list) {
+    const byId = new Map(state.all.map((t) => [t.id, t]));
+    list.forEach((t) => byId.set(t.id, t));
+    state.all = [...byId.values()];
+  }
 
   /* ---------- Helpers ---------- */
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
@@ -147,7 +164,7 @@
   /* ---------- Load / save ---------- */
   async function load() {
     try {
-      state.trades = await Store.allTrades();
+      state.all = await Store.allTrades();
       const lists = await Store.getMeta("lists", null);
       if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
       if (lists && (await Store.getMeta("listsVersion", 1)) < LISTS_VERSION) {
@@ -183,8 +200,8 @@
       v = (v || "").trim();
       if (v && !state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) { state.lists[key].push(v); changed = true; }
     };
-    state.trades.forEach((t) => {
-      add("symbols", t.symbol); add("setups", t.setup); add("approaches", t.entryApproach);
+    state.all.forEach((t) => {
+      add(BOOKS[bookOf(t)].symKey, t.symbol); add("setups", t.setup); add("approaches", t.entryApproach);
       add("types", t.entryType); add("sessions", t.session); (t.tags || []).forEach((g) => add("tags", g));
       stacksOf(t).forEach((g) => add("stacks", g));
     });
@@ -195,7 +212,7 @@
   function refreshDatalists() {
     mergeListValues();
     const fill = (id, arr) => { $(id).innerHTML = arr.map((v) => '<option value="' + esc(v) + '"></option>').join(""); };
-    fill("dl-symbols", state.lists.symbols);
+    fill("dl-symbols", state.lists[B().symKey] || []);
     fill("dl-setups", state.lists.setups);
     fill("dl-approaches", state.lists.approaches);
     fill("dl-types", state.lists.types);
@@ -392,7 +409,7 @@
     observeThumbs();
     renderGuide();
     // Let other open tools (e.g. Analytics) refresh when trades change
-    const other = ITJ.activeTool && ITJ.activeTool !== "journal" && ITJ.tools.find((x) => x.id === ITJ.activeTool);
+    const other = ITJ.activeTool && ITJ.activeTool !== "journal" && ITJ.activeTool !== "crypto" && ITJ.tools.find((x) => x.id === ITJ.activeTool);
     if (other && other.onShow) other.onShow(ITJ);
   }
 
@@ -427,7 +444,7 @@
     pill.classList.toggle("warn", ui.pending > 0);
     $("sync-text").textContent = ui.pending ? ui.pending + " not saved to GitHub" : on ? "Saving to GitHub" : "GitHub: not connected";
     pill.title = ui.pending ? "Some trades failed to save to GitHub. Click, then Advanced → Upload all trades."
-      : on ? "Trades are saved to " + ui.syncCfg.owner + "/" + ui.syncCfg.repo + "/data/journal.csv" : "Click to save your trades to a private GitHub repo";
+      : on ? "Trades are saved to " + ui.syncCfg.owner + "/" + ui.syncCfg.repo + "/" + Sync.csvPath(state.book) : "Click to save your trades to a private GitHub repo";
     $("set-github-state").textContent = on ? "Connected" : "Not connected";
     $("set-github-state").classList.toggle("ok", on);
     renderGuide();
@@ -480,7 +497,7 @@
       (t.fourS ? '<span class="pill">' + (t.fourS === "Yes" ? "4S passed" : "4S not passed") + "</span>" : "") + "</div>" +
       '<dl class="kv">' +
       kv("Mode", t.mode) + kv("Setup", t.setup) +
-      kv("Trend M15 / M1", t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
+      kv("Trend " + BOOKS[bookOf(t)].macro + " / " + BOOKS[bookOf(t)].micro, t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
       kv("Range", [t.rangeState, num(t.rangeSize) != null ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")) +
       kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("News nearby", t.news) +
       kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", t.slBasis) +
@@ -553,17 +570,22 @@
     // Mode is sticky; a backtest also carries its symbol, setup, session and entry type into the next trade.
     const sticky = last ? (modeOf(last) === "Backtest" ? pickFields(last, STICKY_FIELDS) : pickFields(last, ["mode", "symbol"])) : {};
     const t = trade ? JSON.parse(JSON.stringify(trade)) : Object.assign({
-      id: uid(), symbol: state.lists.symbols[0] || "", date: todayISO(), direction: "",
+      id: uid(), symbol: (state.lists[B().symKey] || [])[0] || "", date: todayISO(), direction: "",
       setup: "", entryApproach: "", entryType: "", session: "", timeframe: "", charts: [], tags: [],
     }, sticky, prefill || {});
     delete t._files;
+    if (isNew) { if (state.book === "crypto") t.book = "crypto"; else delete t.book; }
     if (isNew && !(prefill && prefill.tradeNo)) t.tradeNo = nextTradeNo(t.symbol, t.date);
     state.editor = { isNew, trade: t, charts: (t.charts || []).map((c) => ({ id: c.id, caption: c.caption || "" })), removed: [] };
 
     fillEditorFields(t);
     $("ed-copy-last").hidden = !isNew || !state.trades.length;
     $("ed-save-next").hidden = !isNew;
-    $("ed-eyebrow").textContent = isNew ? "New trade" : "Edit trade";
+    $("ed-eyebrow").textContent = (isNew ? "New " : "Edit ") + (bookOf(t) === "crypto" ? "crypto trade" : "trade");
+    const bk = BOOKS[bookOf(t)];
+    $("lbl-macro").textContent = "Macro trend (" + bk.macro + ")";
+    $("lbl-micro").textContent = "Micro trend (" + bk.micro + ")";
+    $("e-timeframe").placeholder = bk.tf;
     $("ed-delete").hidden = isNew;
     $("ed-confirm").hidden = true;
     updateEditorTitle();
@@ -622,7 +644,7 @@
 
   function renderEditorChips() {
     const sym = $("e-symbol").value.trim().toUpperCase();
-    $("sym-chips").innerHTML = state.lists.symbols.slice(0, 10).map((v) =>
+    $("sym-chips").innerHTML = (state.lists[B().symKey] || []).slice(0, 10).map((v) =>
       '<button type="button" class="chip-btn" data-sym="' + esc(v) + '" aria-pressed="' + (v.toUpperCase() === sym) + '">' + esc(v) + "</button>").join("");
     const r = $("e-r").value.trim();
     document.querySelectorAll("#r-chips [data-r]").forEach((b) => b.setAttribute("aria-pressed", String(r !== "" && Number(r) === Number(b.dataset.r))));
@@ -718,7 +740,7 @@
         (i > 0 ? '<button type="button" data-ci="main" title="Make main chart">★</button>' : "") +
         '<button type="button" data-ci="remove" title="Remove chart" aria-label="Remove chart">✕</button></span>' +
         (url ? '<img alt="" src="' + esc(url) + '">' : '<img alt="">') +
-        '<input type="text" data-ci="caption" placeholder="Caption (e.g. M1 entry, H1 context)" value="' + esc(c.caption) + '" aria-label="Chart caption"></div>';
+        '<input type="text" data-ci="caption" placeholder="Caption (e.g. ' + (state.book === "crypto" ? "H1 context, M5 entry" : "M1 entry, H1 context") + ')" value="' + esc(c.caption) + '" aria-label="Chart caption"></div>';
     }));
     $("chart-list").innerHTML = items.join("");
   }
@@ -769,8 +791,7 @@
       toast("Couldn't save: " + (e.message || e), 6000);
       return;
     }
-    const i = state.trades.findIndex((x) => x.id === t.id);
-    if (i >= 0) state.trades[i] = t; else state.trades.push(t);
+    upsertAll([t]);
     state.editor = null;
     $("editor").close();
     refreshDatalists();
@@ -792,7 +813,7 @@
     const t = state.editor.trade;
     (t.charts || []).forEach((c) => dropURL(c.id));
     await Store.deleteTrade(t.id);
-    state.trades = state.trades.filter((x) => x.id !== t.id);
+    state.all = state.all.filter((x) => x.id !== t.id);
     closeEditor();
     if ($("review").open) $("review").close();
     refreshFilterOptions();
@@ -815,11 +836,11 @@
   async function exportBackup() {
     toast("Preparing backup…");
     const charts = {};
-    for (const t of state.trades) for (const c of t.charts || []) {
+    for (const t of state.all) for (const c of t.charts || []) {
       const rec = await Store.getChart(c.id);
       if (rec) charts[c.id] = await blobToDataURL(rec.blob);
     }
-    const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.trades, charts };
+    const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.all, charts };
     download("trading-journal-backup-" + todayISO() + ".json", new Blob([JSON.stringify(payload)], { type: "application/json" }));
     await Store.setMeta("lastBackup", Date.now());
     updateUsage();
@@ -849,7 +870,7 @@
   /** Merge by id (newer updatedAt wins). */
   async function mergeTrades(incoming) {
     let added = 0, updated = 0;
-    const byId = new Map(state.trades.map((t) => [t.id, t]));
+    const byId = new Map(state.all.map((t) => [t.id, t]));
     const put = [];
     incoming.forEach((t) => {
       const cur = byId.get(t.id);
@@ -857,7 +878,7 @@
       else if ((t.updatedAt || 0) > (cur.updatedAt || 0)) { updated++; put.push(t); byId.set(t.id, t); }
     });
     if (put.length) await Store.putTrades(put);
-    state.trades = [...byId.values()];
+    state.all = [...byId.values()];
     return { added, updated };
   }
 
@@ -913,7 +934,8 @@
     if (lower.includes("id") && lower.includes("updated")) {
       // A journal.csv written by this app (export or GitHub sync): merge by id, keep newer edits.
       const incoming = CSV.journalFromCSV(text).map((t) => {
-        const cur = state.trades.find((x) => x.id === t.id);
+        const cur = state.all.find((x) => x.id === t.id);
+        if (!lower.includes("journal")) { if (state.book === "crypto") t.book = "crypto"; else delete t.book; }
         return Object.assign({}, t, { charts: cur ? cur.charts || [] : t.charts.map((c) => ({ id: c.id, caption: c.caption })) });
       });
       const r = await mergeTrades(incoming);
@@ -959,32 +981,33 @@
         const merged = Object.assign({}, cur, t, { id: cur.id, charts: cur.charts || [], updatedAt: now });
         byName.set(name, merged); put.push(merged); updated++;
       } else {
-        const nt = Object.assign({ id: uid(), charts: [], tags: [], createdAt: now, updatedAt: now }, t);
+        const nt = Object.assign({ id: uid(), charts: [], tags: [], createdAt: now, updatedAt: now }, state.book === "crypto" ? { book: "crypto" } : {}, t);
         byName.set(name, nt); put.push(nt); added++;
       }
     });
     await Store.putTrades(put);
-    state.trades = [...new Map([...state.trades, ...put].map((t) => [t.id, t])).values()];
+    upsertAll(put);
     afterBulk();
     return { added, updated, skipped };
   }
 
   function exportCSV() {
     const text = CSV.journalToCSV(sorted(state.trades).reverse());
-    download("trading-journal-" + todayISO() + ".csv", new Blob([text], { type: "text/csv" }));
+    download((state.book === "crypto" ? "crypto-journal-" : "trading-journal-") + todayISO() + ".csv", new Blob([text], { type: "text/csv" }));
   }
 
   /* ---------- Settings panel ---------- */
-  const LIST_FIELDS = { symbols: "l-symbols", setups: "l-setups", approaches: "l-approaches", types: "l-types", sessions: "l-sessions", tags: "l-tags", stacks: "l-stacks" };
+  const LIST_FIELDS = { symbols: "l-symbols", cryptoSymbols: "l-cryptoSymbols", setups: "l-setups", approaches: "l-approaches", types: "l-types", sessions: "l-sessions", tags: "l-tags", stacks: "l-stacks" };
   function fillListEditors() {
     Object.entries(LIST_FIELDS).forEach(([k, id]) => { $(id).value = (state.lists[k] || []).join("\n"); });
   }
 
   async function updateUsage() {
     const est = await Store.estimate();
-    const charts = state.trades.reduce((n, t) => n + (t.charts || []).length, 0);
+    const charts = state.all.reduce((n, t) => n + (t.charts || []).length, 0);
     const last = await Store.getMeta("lastBackup", null);
-    const parts = [state.trades.length + " trades", charts + " charts"];
+    const crypto = state.all.filter((t) => bookOf(t) === "crypto").length;
+    const parts = [(state.all.length - crypto) + " index trades", crypto + " crypto trades", charts + " charts"];
     if (est && est.usage != null) parts.push((est.usage / 1048576).toFixed(1) + " MB used");
     parts.push(last ? "last backup " + new Date(last).toLocaleString() : "no backup exported yet");
     $("storage-usage").textContent = parts.join(" · ");
@@ -1020,7 +1043,7 @@
       if (deleted) await Sync.deleteTrade(cfg, trade);
       else {
         const r = await Sync.saveTrade(cfg, trade, (id) => Store.getChart(id));
-        toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + cfg.repo + "/" + Sync.CSV_PATH);
+        toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + cfg.repo + "/" + Sync.csvPath(bookOf(trade)));
       }
       pending.delete(trade.id);
     } catch (e) {
@@ -1079,7 +1102,15 @@
   async function loadExamples() {
     const d = new Date();
     const iso = (back) => { const x = new Date(d); x.setDate(x.getDate() - back); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
-    const ex = [
+    const crypto = state.book === "crypto";
+    const ex = crypto ? [
+      { symbol: "BTC", date: iso(3), direction: "Long", setup: "IR Range Trade Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "Asia", timeframe: "M5",
+        macroTrend: "Up", microTrend: "Up", entryTime: "09:35", exitTime: "11:10", entryPrice: 96200, stopPrice: 95800, targetPrice: 97000, exitPrice: 97000, result: "TP@11:10", takeaways: "Example: H1 uptrend, M5 re-break of the range high, held to 2R.", tags: ["Example"], grade: "A" },
+      { symbol: "ETH", date: iso(2), direction: "Short", setup: "OR Swing Continuation Setup", entryApproach: "Semi-Aggressive", entryType: "Swing Confirmation", session: "US Open", timeframe: "M5",
+        macroTrend: "Up", microTrend: "Down", entryTime: "22:40", exitTime: "23:05", entryPrice: 3620, stopPrice: 3645, exitPrice: 3645, result: "-1R@23:05", takeaways: "Example: shorted against the H1 trend and got stopped.", tags: ["Example", "Early entry"], grade: "C" },
+      { symbol: "BTC", date: iso(1), direction: "Short", setup: "OR Breakout / Breakdown Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "EU Open", timeframe: "M5",
+        macroTrend: "Down", microTrend: "Down", entryTime: "16:20", r: 0, result: "BE@17:02", takeaways: "Example: moved to breakeven after 1R, stopped at entry.", tags: ["Example"], grade: "B" },
+    ] : [
       { symbol: "US100", date: iso(3), direction: "Short", setup: "OR Swing Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "US Open", timeframe: "M1",
         entryTime: "22:39", exitTime: "22:52", entryPrice: 21050, stopPrice: 21070, targetPrice: 21010, exitPrice: 21010, result: "TP@22:52", takeaways: "Example: clean re-break of the OR low, held to target.", tags: ["Example"], grade: "A" },
       { symbol: "US30", date: iso(2), direction: "Long", setup: "IR Swing Continuation Setup", entryApproach: "Semi-Aggressive", entryType: "Swing Confirmation", session: "US Open", timeframe: "M1",
@@ -1092,10 +1123,10 @@
       const blob = await drawExampleChart(17 + i * 31, ex[i].direction === "Long");
       const cid = uid();
       if (blob) await Store.putChart({ id: cid, blob, type: "image/png", created: Date.now() });
-      put.push(Object.assign({ id: uid(), tradeNo: 1, charts: blob ? [{ id: cid, caption: "M1 entry (example)" }] : [], createdAt: Date.now(), updatedAt: Date.now() }, ex[i]));
+      put.push(Object.assign({ id: uid(), tradeNo: 1, charts: blob ? [{ id: cid, caption: B().tf + " entry (example)" }] : [], createdAt: Date.now(), updatedAt: Date.now() }, crypto ? { book: "crypto" } : {}, ex[i]));
     }
     await Store.putTrades(put);
-    state.trades = state.trades.concat(put);
+    state.all = state.all.concat(put);
     afterBulk();
     toast("Loaded 3 example trades. Delete them any time.");
   }
@@ -1278,7 +1309,7 @@
       const files = [...((e.clipboardData && e.clipboardData.files) || [])].filter((f) => f.type.startsWith("image/"));
       if (!files.length) return;
       if ($("editor").open && state.editor) { e.preventDefault(); addFiles(files); }
-      else if (ITJ.activeTool === "journal" && !$("settings").open) { e.preventDefault(); openEditor(null, { _files: files }); }
+      else if ((ITJ.activeTool === "journal" || ITJ.activeTool === "crypto") && !$("settings").open) { e.preventDefault(); openEditor(null, { _files: files }); }
     });
 
     // Keyboard shortcuts
@@ -1298,7 +1329,7 @@
         if (e.key === "f" || e.key === "F") { const img = $("rv-stage").querySelector("img"); if (img) img.click(); }
         return;
       }
-      if (!document.querySelector("dialog[open]") && ITJ.activeTool === "journal" && (e.key === "n" || e.key === "N")) { e.preventDefault(); openEditor(null); }
+      if (!document.querySelector("dialog[open]") && (ITJ.activeTool === "journal" || ITJ.activeTool === "crypto") && (e.key === "n" || e.key === "N")) { e.preventDefault(); openEditor(null); }
     });
 
     // Settings
@@ -1328,7 +1359,7 @@
       if ($("wipe-text").value.trim() !== "DELETE") { toast("Type DELETE to confirm."); return; }
       await Store.wipeTrades();
       urlCache.forEach((u) => URL.revokeObjectURL(u)); urlCache.clear();
-      state.trades = [];
+      state.all = [];
       $("wipe-confirm").hidden = true;
       afterBulk();
       toast("All trades deleted from this browser");
@@ -1341,14 +1372,14 @@
       await Store.setMeta("sync", cfg);
       refreshSyncUI();
       syncStatus("Connected to " + repo.full_name + (repo.private ? " (private)" : " (PUBLIC)") + ". Settings saved." +
-        (cfg.autoSync ? " New and edited trades will be saved to " + Sync.CSV_PATH + "." : ""), "ok");
+        (cfg.autoSync ? " New and edited trades will be saved to " + Sync.csvPath("indices") + " (crypto: " + Sync.csvPath("crypto") + ")." : ""), "ok");
     }));
     $("btn-push").addEventListener("click", () => withSync(async (cfg) => {
       await Store.setMeta("sync", cfg);
-      const r = await Sync.pushAll(cfg, state.trades, (id) => Store.getChart(id), (m) => syncStatus(m));
+      const r = await Sync.pushAll(cfg, state.all, (id) => Store.getChart(id), (m) => syncStatus(m));
       await setPending(new Set());
       syncStatus("Done: " + r.added + " added, " + r.updated + " updated, " + r.uploaded + " charts uploaded. " +
-        Sync.CSV_PATH + " now has " + r.total + " trades.", "ok");
+        r.files.map((f) => f.path + " now has " + f.total + " trades").join(", ") + ".", "ok");
     }));
     $("btn-pull").addEventListener("click", () => withSync(async (cfg) => {
       await Store.setMeta("sync", cfg);
@@ -1374,11 +1405,37 @@
     window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => renderCurve(computeStats(filtered())), 150); });
   }
 
+  /* ---------- Switching between the index and crypto journals ---------- */
+  function setBook(book) {
+    book = book === "crypto" ? "crypto" : "indices";
+    $("book-head").hidden = book !== "crypto";
+    $("btn-new").title = "New " + (book === "crypto" ? "crypto " : "") + "trade (N)";
+    if (book === state.book) return;
+    state.book = book;
+    // Filters are per view; symbols and setups differ between the two journals.
+    ["f-search", "f-mode", "f-symbol", "f-setup", "f-direction", "f-outcome", "f-from", "f-to"].forEach((id) => { $(id).value = ""; });
+    $("f-charts").checked = false;
+    state.shown = PAGE;
+    refreshDatalists();
+    refreshFilterOptions();
+    render();
+    refreshSyncUI();
+  }
+
   /* ---------- Register as a tool ---------- */
   ITJ.journal = {
-    openNew: (prefill) => { ITJ.go("journal"); openEditor(null, prefill); },
+    /** Open the trade form. book "crypto" opens it in the Crypto Journal. */
+    openNew: (prefill, book) => {
+      const b = book === "crypto" || book === "indices" ? book : state.book;
+      setBook(b); ITJ.go(BOOKS[b].tab); openEditor(null, prefill);
+    },
     lists: () => state.lists,
-    trades: () => state.trades.slice(),
+    /** Trades of one journal ("indices" or "crypto"); defaults to the journal on screen. */
+    trades: (book) => state.all.filter((t) => bookOf(t) === (book || state.book)),
+    book: () => state.book,
+    setBook,
+    bookOf,
+    timeframes: (book) => ({ macro: BOOKS[book || state.book].macro, micro: BOOKS[book || state.book].micro }),
     rOf, tradeName, modeOf, stacksOf, stackCount, minutesInTrade, plannedRR, num,
     playbookSetups: () => PLAYBOOK_SETUPS.slice(),
   };
@@ -1388,5 +1445,13 @@
     label: "Journal",
     order: 0,
     mount() { bind(); load(); },
+    onShow() { setBook("indices"); },
+  });
+  ITJ.registerTool({
+    id: "crypto",
+    label: "Crypto Journal",
+    view: "journal",
+    order: 1,
+    onShow() { setBook("crypto"); },
   });
 })();

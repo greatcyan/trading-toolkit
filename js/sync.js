@@ -1,12 +1,17 @@
 /* Optional sync to a GitHub repository through the REST Contents API.
    Layout in the data repo:
-     data/journal.csv             one row per trade (new trades are appended, edits update their row)
+     data/journal.csv             index journal: one row per trade (new trades are appended, edits update their row)
      data/charts/<chartId>.<ext>  chart images referenced from the "charts" column
+     data/crypto/journal.csv      Crypto Journal, same columns, kept in its own file
+     data/crypto/charts/...       its chart images
    Safety: refuses public repos unless cfg.allowPublic is set. */
 (function () {
   "use strict";
   const API = "https://api.github.com";
   const CSV_PATH = "data/journal.csv";
+  const BOOK_DIR = { indices: "data/", crypto: "data/crypto/" };
+  const bookOf = (t) => (t && t.book === "crypto" ? "crypto" : "indices");
+  const csvPath = (book) => (BOOK_DIR[book] || BOOK_DIR.indices) + "journal.csv";
   const EXT = { "image/webp": "webp", "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/svg+xml": "svg" };
   const MIME = { webp: "image/webp", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", svg: "image/svg+xml" };
 
@@ -52,6 +57,7 @@
 
   const Sync = {
     CSV_PATH,
+    csvPath,
     isConfigured: (cfg) => !!(cfg && cfg.owner && cfg.repo && cfg.token),
 
     async check(cfg, fresh) {
@@ -75,12 +81,13 @@
       if (res.status === 404 || res.status === 409) return map; // empty repo or branch not created yet
       const tree = await res.json();
       (tree.tree || []).forEach((f) => {
-        if (f.type === "blob" && f.path.startsWith("data/charts/")) map.set(f.path.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), f.path);
+        if (f.type === "blob" && /^data\/(crypto\/)?charts\//.test(f.path)) map.set(f.path.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), f.path);
       });
       return map;
     },
 
-    async readCSV(cfg, branch) {
+    async readCSV(cfg, branch, book) {
+      const CSV_PATH = csvPath(book);
       const res = await gh(cfg, contentPath(cfg, CSV_PATH) + "?ref=" + encodeURIComponent(branch), { allow: [404] });
       if (res.status === 404) return { trades: [], sha: null, exists: false };
       const meta = await res.json();
@@ -93,7 +100,10 @@
         const raw = await gh(cfg, contentPath(cfg, CSV_PATH) + "?ref=" + encodeURIComponent(branch), { accept: "application/vnd.github.raw" });
         text = await raw.text();
       }
-      return { trades: CSV.journalFromCSV(text), sha: meta.sha, exists: true };
+      const trades = CSV.journalFromCSV(text);
+      // The file decides which journal a row belongs to.
+      trades.forEach((t) => { if (book === "crypto") t.book = "crypto"; else delete t.book; });
+      return { trades, sha: meta.sha, exists: true };
     },
 
     async putFile(cfg, branch, path, base64, sha, message, repo) {
@@ -116,7 +126,7 @@
           if (existing.has(c.id)) { paths.set(c.id, existing.get(c.id)); continue; }
           const rec = await getChart(c.id);
           if (!rec) continue;
-          const path = "data/charts/" + c.id + "." + (EXT[rec.type] || "png");
+          const path = BOOK_DIR[bookOf(t)] + "charts/" + c.id + "." + (EXT[rec.type] || "png");
           onProgress && onProgress("Uploading chart " + (uploaded + 1) + "…");
           await Sync.putFile(cfg, branch, path, await blobToBase64(rec.blob), null, "Add chart for " + tradeLabel(t), repo);
           existing.set(c.id, path);
@@ -128,13 +138,14 @@
     },
 
     /** Read the remote CSV, apply change(remoteTrades) -> trades, write it back. Retries once on a conflict. */
-    async updateCSV(cfg, branch, repo, chartPathMap, change, message) {
+    async updateCSV(cfg, branch, repo, chartPathMap, change, message, book) {
+      const CSV_PATH = csvPath(book);
       for (let attempt = 0; attempt < 2; attempt++) {
-        const remote = await Sync.readCSV(cfg, branch);
+        const remote = await Sync.readCSV(cfg, branch, book);
         const next = change(remote.trades);
         if (!next) return { trades: remote.trades.length, unchanged: true };
         next.sort((a, b) => ((a.date || "") + (a.entryTime || "") + (a.tradeNo || 0) < (b.date || "") + (b.entryTime || "") + (b.tradeNo || 0) ? -1 : 1));
-        const text = CSV.journalToCSV(next, { chartPath: (c) => chartPathMap.get(c.id) || c.path || "data/charts/" + c.id + ".webp" });
+        const text = CSV.journalToCSV(next, { chartPath: (c) => chartPathMap.get(c.id) || c.path || BOOK_DIR[book === "crypto" ? "crypto" : "indices"] + "charts/" + c.id + ".webp" });
         try {
           await Sync.putFile(cfg, branch, CSV_PATH, utf8ToBase64(text), remote.sha, typeof message === "function" ? message() : message, repo);
           return { trades: next.length };
@@ -157,7 +168,7 @@
         isNew = i < 0;
         if (i >= 0) rows[i] = trade; else rows.push(trade);
         return rows;
-      }, () => (isNew ? "Add " : "Update ") + tradeLabel(trade));
+      }, () => (isNew ? "Add " : "Update ") + tradeLabel(trade), bookOf(trade));
       return Object.assign({ isNew }, r);
     },
 
@@ -168,7 +179,7 @@
       return Sync.updateCSV(cfg, branch, repo, new Map(), (rows) => {
         const next = rows.filter((x) => x.id !== trade.id);
         return next.length === rows.length ? null : next;
-      }, "Remove " + tradeLabel(trade));
+      }, "Remove " + tradeLabel(trade), bookOf(trade));
     },
 
     /** Upload everything local. Remote rows that are not in this browser are kept. */
@@ -178,18 +189,25 @@
       onProgress && onProgress("Checking charts already in the repo…");
       const existing = await Sync.chartPaths(cfg, branch);
       const { paths, uploaded } = await Sync.uploadCharts(cfg, branch, repo, trades, getChart, existing, onProgress);
-      onProgress && onProgress("Saving " + CSV_PATH + "…");
       let added = 0, updated = 0;
-      const r = await Sync.updateCSV(cfg, branch, repo, paths, (rows) => {
-        const byId = new Map(rows.map((x) => [x.id, x]));
-        trades.forEach((t) => {
-          const cur = byId.get(t.id);
-          if (!cur) { added++; byId.set(t.id, t); }
-          else if ((t.updatedAt || 0) >= (cur.updatedAt || 0)) { updated++; byId.set(t.id, t); }
-        });
-        return [...byId.values()];
-      }, "Sync journal from browser");
-      return { uploaded, added, updated, total: r.trades, branch };
+      const files = [];
+      for (const book of Object.keys(BOOK_DIR)) {
+        const mine = trades.filter((t) => bookOf(t) === book);
+        // Don't create an empty crypto file for someone who only trades indices.
+        if (!mine.length && book !== "indices") continue;
+        onProgress && onProgress("Saving " + csvPath(book) + "…");
+        const r = await Sync.updateCSV(cfg, branch, repo, paths, (rows) => {
+          const byId = new Map(rows.map((x) => [x.id, x]));
+          mine.forEach((t) => {
+            const cur = byId.get(t.id);
+            if (!cur) { added++; byId.set(t.id, t); }
+            else if ((t.updatedAt || 0) >= (cur.updatedAt || 0)) { updated++; byId.set(t.id, t); }
+          });
+          return [...byId.values()];
+        }, book === "crypto" ? "Sync crypto journal from browser" : "Sync journal from browser", book);
+        files.push({ path: csvPath(book), total: r.trades });
+      }
+      return { uploaded, added, updated, total: files.reduce((n, f) => n + f.total, 0), files, branch };
     },
 
     /* Setup sample charts live in data/setups/<setupId>.<ext> in the private data repo. */
@@ -231,8 +249,10 @@
     async pull(cfg, hasChart, putChart, onProgress) {
       const repo = await Sync.check(cfg, true);
       const branch = Sync.branchOf(cfg, repo);
-      const remote = await Sync.readCSV(cfg, branch);
-      if (!remote.exists) throw new Error("No " + CSV_PATH + " in " + repo.full_name + " yet. Push first.");
+      const idx = await Sync.readCSV(cfg, branch, "indices");
+      const cry = await Sync.readCSV(cfg, branch, "crypto");
+      if (!idx.exists && !cry.exists) throw new Error("No " + CSV_PATH + " in " + repo.full_name + " yet. Push first.");
+      const remote = { trades: idx.trades.concat(cry.trades) };
       let downloaded = 0;
       for (const t of remote.trades) {
         for (const c of t.charts) {

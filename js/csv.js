@@ -108,6 +108,8 @@
     ["hit 1r first", (t) => t.hit1R, (v, t) => { t.hit1R = yn(v); }],
     ["minutes in trade", (t) => minutes(t), null],
     ["emotion", (t) => t.emotion, (v, t) => { t.emotion = /^[1-5]$/.test(v) ? v : ""; }],
+    // Which journal the row belongs to (added Dec 2026; missing or empty = Indices).
+    ["journal", (t) => (t.book === "crypto" ? "Crypto" : "Indices"), (v, t) => { if (/^c/i.test(v)) t.book = "crypto"; else delete t.book; }],
   ];
 
   function journalToCSV(trades, ctx) {

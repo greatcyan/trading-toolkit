@@ -61,7 +61,13 @@
   const NO_MISTAKE = /^no mistakes?$/i;
 
   const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } return null; };
-  const state = { period: "all", symbol: "", setup: "", mode: store("tt.an.mode") || "Live", dim: "setup" };
+  const state = { period: "all", symbol: "", setup: "", mode: store("tt.an.mode") || "Live", dim: "setup", book: "indices" };
+  /** Index labels use M15 / M1; the Crypto Journal uses H1 / M5. */
+  function tfText(s) {
+    if (state.book !== "crypto") return s;
+    const tf = ITJ.journal.timeframes("crypto");
+    return String(s).replace(/\bM15\b/g, "\u0000").replace(/\bM1\b/g, tf.micro).replace(/\u0000/g, tf.macro);
+  }
 
   function dateOf(t) { const [y, m, d] = t.date.split("-").map(Number); return new Date(y, m - 1, d); }
   const sortKey = (t) => (t.date || "") + " " + (t.entryTime || "99:99") + " " + String(t.tradeNo || 0).padStart(3, "0");
@@ -90,7 +96,7 @@
       const d = new Date(now); d.setDate(d.getDate() - (state.period === "30d" ? 30 : 90));
       from = d.toISOString().slice(0, 10);
     } else if (state.period === "ytd") from = now.getFullYear() + "-01-01";
-    return J.trades()
+    return J.trades(state.book)
       .filter((t) => t.date && (!from || t.date >= from) && (!state.symbol || t.symbol === state.symbol) &&
         (!state.setup || t.setup === state.setup) && (state.mode === "all" || J.modeOf(t) === state.mode))
       .map((t) => ({ t, r: J.rOf(t) }))
@@ -409,15 +415,17 @@
   function render() {
     if (!root || root.hidden) return;
     const J = ITJ.journal;
-    const symbols = [...new Set(J.trades().map((t) => t.symbol).filter(Boolean))].sort();
+    if (J.book() !== state.book) { state.book = J.book(); state.symbol = ""; }
+    root.querySelectorAll('input[name="an-book"]').forEach((el) => { el.checked = el.value === state.book; });
+    const symbols = [...new Set(J.trades(state.book).map((t) => t.symbol).filter(Boolean))].sort();
     const sel = root.querySelector("#an-symbol");
     sel.innerHTML = '<option value="">All symbols</option>' + symbols.map((s) => "<option" + (s === state.symbol ? " selected" : "") + ">" + esc(s) + "</option>").join("");
-    const setups = [...new Set(J.playbookSetups().concat(J.trades().map((t) => t.setup).filter(Boolean)))];
+    const setups = [...new Set(J.playbookSetups().concat(J.trades(state.book).map((t) => t.setup).filter(Boolean)))];
     root.querySelector("#an-setup").innerHTML = '<option value="">All setups</option>' +
       setups.map((s) => '<option value="' + esc(s) + '"' + (s === state.setup ? " selected" : "") + ">" + esc(s.replace(/\s+Setup$/i, "")) + "</option>").join("");
     root.querySelectorAll('input[name="an-mode"]').forEach((el) => { el.checked = el.value === state.mode; });
     const data = dataset();
-    const otherModes = J.trades().filter((t) => state.mode !== "all" && J.modeOf(t) !== state.mode);
+    const otherModes = J.trades(state.book).filter((t) => state.mode !== "all" && J.modeOf(t) !== state.mode);
     const bt = otherModes.filter((t) => J.modeOf(t) === "Backtest").length;
     root.querySelector("#an-mode-note").textContent = state.mode === "all"
       ? "Showing live, demo and backtest trades together."
@@ -460,12 +468,17 @@
     // Breakdown
     const dim = DIMENSIONS.find((d) => d.id === state.dim) || DIMENSIONS[0];
     root.querySelector("#an-dim").value = dim.id;
-    root.querySelector("#an-breakdown").innerHTML = data.length ? breakdownTable(data, dim) : '<p class="muted an-empty">No trades in this period.</p>';
+    root.querySelector("#an-breakdown").innerHTML = data.length ? tfText(breakdownTable(data, dim)) : '<p class="muted an-empty">No trades in this period.</p>';
     root.querySelector("#an-tags").innerHTML = tagTable(data, s);
     root.querySelector("#an-4s").innerHTML = fourSCompare(data);
     root.querySelector("#an-scorecard").innerHTML = setupScorecard(data);
     mfeCard(root.querySelector("#an-mfe"), data);
-    root.querySelector("#an-empty-all").hidden = J.trades().length > 0;
+    root.querySelector("#an-empty-all").hidden = J.trades(state.book).length > 0;
+    root.querySelector("#an-empty-all").innerHTML = state.book === "crypto"
+      ? '<p>No crypto trades yet. Log a few in the <a href="#crypto">Crypto Journal</a>, or load the example trades there, and your analytics show up here.</p>'
+      : '<p>No trades yet. Log a few trades in the <a href="#journal">Journal</a>, or load the example trades there, and your analytics show up here.</p>';
+    // Relabel trend options and table cells for the journal's timeframes.
+    root.querySelectorAll("#an-dim option").forEach((o) => { const d = DIMENSIONS.find((x) => x.id === o.value); if (d) o.textContent = tfText(d.label); });
   }
 
   ITJ.registerTool({
@@ -482,6 +495,10 @@
         <div class="tool-head">
           <div><h2>Analytics</h2><p>What's working and what isn't, measured in R. Pick a period and symbol to focus.</p></div>
           <div class="an-filters">
+            <span class="seg" role="radiogroup" aria-label="Journal">
+              <input type="radio" name="an-book" id="an-b-indices" value="indices"><label for="an-b-indices">Indices</label>
+              <input type="radio" name="an-book" id="an-b-crypto" value="crypto"><label for="an-b-crypto">Crypto</label>
+            </span>
             <span class="seg" role="radiogroup" aria-label="Period">
               <input type="radio" name="an-period" id="an-p-all" value="all" checked><label for="an-p-all">All</label>
               <input type="radio" name="an-period" id="an-p-30" value="30d"><label for="an-p-30">30D</label>
@@ -498,7 +515,7 @@
           </span>
           <span class="muted small" id="an-mode-note"></span>
         </div>
-        <div class="card" id="an-empty-all" hidden><p>No trades yet. Log a few trades in the <a href="#journal">Journal</a>, or load the example trades there, and your analytics show up here.</p></div>
+        <div class="card" id="an-empty-all" hidden></div>
         <section class="kpis" id="an-kpis"></section>
         <section class="card">
           <div class="card-head"><h3>Setup scorecard</h3><span class="muted small">Expectancy per setup · aim for ${MIN_SAMPLE}+ trades each before trusting it</span></div>
@@ -533,6 +550,8 @@
         </section>`;
       el.addEventListener("change", (e) => {
         if (e.target.name === "an-period") state.period = e.target.value;
+        // Analytics shows the journal you last opened; switching here switches that too.
+        if (e.target.name === "an-book") { state.book = e.target.value; state.symbol = ""; ITJ.journal.setBook(state.book); }
         if (e.target.id === "an-symbol") state.symbol = e.target.value;
         if (e.target.id === "an-setup") state.setup = e.target.value;
         if (e.target.id === "an-dim") state.dim = e.target.value;
