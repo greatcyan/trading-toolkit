@@ -524,10 +524,12 @@
         } else if (b.dataset.act === "log") {
           const { i, o } = last || {};
           if (!o || o.dist == null) { toast(o && o.errors[0] ? o.errors[0] : "Enter entry and stop first."); return; }
+          const crypto = i.type === "crypto";
           ITJ.journal.openNew({
-            symbol: i.symbol, direction: i.direction, entryPrice: o.entry, stopPrice: o.stop, targetPrice: o.tp != null ? o.tp : null,
+            // Crypto trades go to the Crypto Journal, named by coin (BTC-USDT-SWAP -> BTC).
+            symbol: crypto && i.symbol ? i.symbol.replace(/[-_/]?USDT?(-SWAP)?$/i, "") || i.symbol : i.symbol, direction: i.direction, entryPrice: o.entry, stopPrice: o.stop, targetPrice: o.tp != null ? o.tp : null,
             size: i.type === "cfd" ? o.lots || null : o.qty != null ? Math.round(o.qty * 10000) / 10000 : null,
-          });
+          }, crypto ? "crypto" : "indices");
         }
       });
 

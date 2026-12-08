@@ -116,3 +116,11 @@ js/tools/setups.js         setups tool
 js/tools/analytics.js      analytics tool
 js/tools/rr-calculator.js  risk/reward tool
 ```
+
+### Crypto Journal
+- A separate **Crypto Journal** tab sits next to Journal. It has its own trade list, stats, filters, quick-pick symbols (Settings → Crypto symbols) and example trades; index trades never show there and vice versa.
+- Crypto trades use **H1** for context (macro trend) and **M5** for the entry (micro trend, default timeframe). Index trades keep M15 / M1.
+- With GitHub saving on, crypto trades go to `data/crypto/journal.csv` and their charts to `data/crypto/charts/`. The index journal stays in `data/journal.csv`, unchanged. Exported CSVs carry a `journal` column (Indices / Crypto); older files without it load as Indices.
+- Analytics and Share for review have an Indices / Crypto switch. Risk / Reward in Crypto mode logs to the Crypto Journal.
+- Backups (.json) include both journals.
+

@@ -41,12 +41,14 @@
     if (started) { mountTool(tool); renderTabs(); route(); }
   }
 
+  // tool.view lets two tabs share one view element (Journal and Crypto Journal).
   function viewFor(tool) {
-    let el = document.querySelector('.view[data-view="' + tool.id + '"]');
+    const vid = tool.view || tool.id;
+    let el = document.querySelector('.view[data-view="' + vid + '"]');
     if (!el) {
       el = document.createElement("section");
       el.className = "view";
-      el.dataset.view = tool.id;
+      el.dataset.view = vid;
       el.hidden = true;
       document.getElementById("tool-views").appendChild(el);
     }
@@ -69,7 +71,7 @@
     const id = (location.hash || "").slice(1);
     const active = tools.find((t) => t.id === id) || tools[0];
     if (!active) return;
-    tools.forEach((t) => { if (t._el) t._el.hidden = t !== active; });
+    tools.forEach((t) => { if (t._el) t._el.hidden = t._el !== active._el; });
     document.querySelectorAll("[data-tab]").forEach((a) => {
       if (a.dataset.tab === active.id) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
