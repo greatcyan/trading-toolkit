@@ -12,6 +12,7 @@
    Empty lists show as "Not added yet" on the Setups tab.
    `chart` is an optional default sample chart in this public repo (img/setups/).
    A chart uploaded on the Setups tab (kept in the private data repo) replaces it.
+   `examples` (optional): worked examples, each { title, chart, points }, shown under the sample chart.
    `journalName` is the matching "Trade idea" name for the journal (not wired up yet). */
 (function () {
   "use strict";
@@ -104,6 +105,22 @@
             reminders: [
               "No trigger at the major level = no fade.",
               "Only while price is still inside the bigger range.",
+            ],
+            examples: [
+              {
+                title: "Fade short, US30, 9 Dec 2026 US open (M15 + M1)",
+                chart: "img/setups/ir-fade-short-example-us30.svg",
+                points: [
+                  "M15 context: price was rotating sideways before the open. At the session open it ran about 400 points in a few M1 candles (VA move). That's an extended move: too fast, too soon.",
+                  "Raid high into a stack (tricon): reverse fib 0.618 to 0.786 of the move, the H1 parallel / trend shift line and the R3 pivot all sat around 50,925 to 50,950. Price spiked to 50,978 and got rejected.",
+                  "Why the rejection was strong: the extended move ran straight into the H1 trend shift level.",
+                  "M1 signal: price made a trend shift low (broke the last higher low at 50,844), then printed EOC signals on the lower high that failed under the stack.",
+                  "Entry: market entry at 50,866 once price closed below the M1 MAs.",
+                  "SL stack: above the MAs, the structure high and the parallel level (about 50,936, roughly 70 points of risk).",
+                  "TP navigation: 1R toward R2 (about 50,796), 2R toward the fib 0.618 of the VA move (about 50,716), filling the M1 VA / imbalance.",
+                  "Result: 2R was reached at about 50,726 before the session ended.",
+                ],
+              },
             ],
           },
           {
