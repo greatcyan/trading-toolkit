@@ -295,6 +295,19 @@
 
       <section class="step">
         <h3 class="step-title"><span class="gs-num">5</span> Outcome</h3>
+        <div class="tranche-box" id="tranche-box">
+          <div class="tranche-head">
+            <label class="check"><input type="checkbox" id="e-useTranches"> Scale out in tranches</label>
+            <span class="hint" id="tr-plan-hint"></span>
+            <span class="spacer"></span>
+            <button type="button" class="btn ghost small" id="tr-add" title="Add a tranche (up to 3)">+ Tranche</button>
+          </div>
+          <div id="tr-body">
+            <div class="field"><span>Quick outcome</span><div class="chips" id="tr-scenarios" role="group" aria-label="Tranche outcome"></div></div>
+            <div class="tr-rows" id="tr-rows"></div>
+            <p class="small" id="tr-summary"></p>
+          </div>
+        </div>
         <div class="field"><span>How did it end?</span><div class="chips pick" data-pick="exitReason" role="group" aria-label="Exit reason"></div></div>
         <input type="hidden" id="e-exitReason">
         <div class="field"><span>Realized R <span class="hint" id="r-hint"></span></span>
@@ -442,6 +455,26 @@
       </div>
     </details>
 
+    <details class="set" id="set-tranches">
+      <summary><span class="set-title">Exit plan (tranches)</span><span class="pill" id="set-tranches-state"></span></summary>
+      <div class="set-body">
+        <p>How you scale out of a trade. New trades start with this plan and you can change it per trade. Realized R is worked out from where each tranche closed.</p>
+        <label class="check"><input type="checkbox" id="s-tr-enabled"> Scale out in tranches on new trades</label>
+        <div class="row">
+          <span class="small">Tranches</span>
+          <span class="seg" role="radiogroup" aria-label="Number of tranches">
+            <input type="radio" name="trCount" id="trc-1" value="1"><label for="trc-1">1</label>
+            <input type="radio" name="trCount" id="trc-2" value="2"><label for="trc-2">2</label>
+            <input type="radio" name="trCount" id="trc-3" value="3"><label for="trc-3">3</label>
+          </span>
+        </div>
+        <div class="tr-rows" id="s-tr-rows"></div>
+        <label class="check"><input type="checkbox" id="s-tr-be"> After TP1, move the stop to breakeven (the rest closes at BE if price comes back)</label>
+        <p class="muted small" id="s-tr-summary"></p>
+        <div class="row"><button class="btn ghost" type="button" id="btn-tr-save">Save exit plan</button><button class="btn ghost small" type="button" id="btn-tr-reset">Reset to 50/50 at 1R and 2R</button></div>
+      </div>
+    </details>
+
     <details class="set">
       <summary><span class="set-title">Symbols, setups and tags</span></summary>
       <div class="set-body">
@@ -483,6 +516,7 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
+<script src="js/tranches.js"></script>
 <script src="js/csv.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sync.js"></script>

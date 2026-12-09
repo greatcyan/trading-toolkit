@@ -12,7 +12,7 @@
     ["Stacks", (t) => (Array.isArray(t.stacks) && t.stacks.length ? t.stacks.join(", ") : "")], ["News nearby", "news"],
     ["Entry approach", "entryApproach"], ["Entry type", "entryType"], ["Signal candle", "signal"], ["SL basis", "slBasis"],
     ["Entry", "entryPrice"], ["Stop loss", "stopPrice"], ["Take profit", "targetPrice"], ["Exit price", "exitPrice"],
-    ["How it ended", "exitReason"], ["Result log", "result"], ["Hit 1R first", "hit1R"],
+    ["How it ended", "exitReason"], ["Tranches", (t) => (window.Tranches && Tranches.used(t) ? Tranches.describe(t.tranches) : "")], ["Result log", "result"], ["Hit 1R first", "hit1R"],
     ["MFE / MAE", (t) => (t.mfeR != null || t.maeR != null ? (t.mfeR != null ? t.mfeR + "R" : "–") + " / " + (t.maeR != null ? t.maeR + "R" : "–") : "")],
     ["Followed plan", "followedPlan"], ["4S passed", "fourS"], ["Grade", "grade"], ["Emotion", (t) => (t.emotion ? t.emotion + " / 5" : "")],
   ];

@@ -570,3 +570,24 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 .card { border-radius: 14px; }
 .set-help { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 2px 2px 4px; }
 .book-head { margin-bottom: 14px; }
+
+/* Tranche exits (trade form + Settings → Exit plan) */
+.tranche-box { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; display: grid; gap: 10px; }
+.tranche-box.on { border-color: color-mix(in srgb, var(--accent, var(--win)) 45%, var(--line)); }
+.tranche-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tranche-head .check { margin: 0; font-weight: 600; }
+.tranche-head .spacer { flex: 1; }
+#tr-body { display: grid; gap: 10px; }
+#tr-body[hidden] { display: none; }
+.tr-rows { display: grid; gap: 8px; }
+.tr-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tr-name { min-width: 34px; font-family: var(--font-mono); }
+.tr-in { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 0.85rem; }
+.tr-unit { display: inline-flex; align-items: center; gap: 4px; }
+.tr-unit input { width: 74px; }
+.tr-price { min-width: 70px; }
+.tr-row .chips { flex-wrap: nowrap; }
+#tr-summary, #s-tr-summary { margin: 0; }
+#tr-summary .win { color: var(--win); } #tr-summary .loss { color: var(--loss); }
+.r-input[readonly] { background: transparent; border-style: dashed; }
+#r-chips.is-locked .chip-btn { opacity: 0.45; }

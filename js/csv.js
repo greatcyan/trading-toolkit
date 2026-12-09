@@ -110,6 +110,11 @@
     ["emotion", (t) => t.emotion, (v, t) => { t.emotion = /^[1-5]$/.test(v) ? v : ""; }],
     // Which journal the row belongs to (added Dec 2026; missing or empty = Indices).
     ["journal", (t) => (t.book === "crypto" ? "Crypto" : "Indices"), (v, t) => { if (/^c/i.test(v)) t.book = "crypto"; else delete t.book; }],
+    // Tranche exits (added Dec 2026). Empty on single-exit trades; older files without these columns load as single exits.
+    ["tranche plan", (t) => (window.Tranches ? Tranches.planToText(t.tranches) : ""),
+      (v, t) => { t._tranchePlan = v; }],
+    ["tranche exits", (t) => (window.Tranches ? Tranches.exitsToText(t.tranches) : ""),
+      (v, t) => { t._trancheExits = v; }],
   ];
 
   function journalToCSV(trades, ctx) {
@@ -130,6 +135,9 @@
       const paths = t._chartPaths || [], caps = t._chartCaptions || [];
       t.charts = paths.map((p, i) => ({ id: p.split("/").pop().replace(/\.[a-z0-9]+$/i, ""), caption: caps[i] || "", path: p }));
       delete t._chartPaths; delete t._chartCaptions;
+      const tr = window.Tranches && t._tranchePlan ? Tranches.fromText(t._tranchePlan, t._trancheExits) : null;
+      if (tr) t.tranches = tr;
+      delete t._tranchePlan; delete t._trancheExits;
       return t;
     }).filter((t) => t.id && t.symbol && t.date);
   }
