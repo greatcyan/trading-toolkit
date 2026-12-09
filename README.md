@@ -37,6 +37,7 @@ A browser-based toolkit for index trading. No build step, no server, no account.
 - **Context**: macro trend (M15), micro trend (M1), range state (IR/OR, filled from the setup), range size, stacks present (stack count is automatic), news nearby.
 - **Execution**: entry type (Semi-Aggressive / Transition), signal candle, SL basis, entry/SL/TP (planned R is automatic), 4S passed, followed plan.
 - **Outcome**: how it ended (TP/SL/BE/Manual fills R and exit price when empty), realized R, MFE and MAE in R, hit 1R first, time in trade (automatic).
+- **Tranche exits** (scaling out): Settings → Exit plan sets the default (50% at 1R, 50% at 2R, stop to breakeven after TP1; up to 3 tranches). Each new trade starts with that plan and can change it. Mark each TP as Hit / BE / SL (or type the R it closed at), or tap a quick outcome such as "TP1 then BE +0.5R". Realized R is the size-weighted sum of the fills. Saved as `tranche plan` (`50%@1R; 50%@2R`) and `tranche exits` (`1; 0`) columns; trades without them are single-exit trades, as before. Analytics has a Scale-out card (how often each TP is reached, and your split vs everything at TP1 or at the last TP).
 - **Review**: grade, emotion (1 to 5), mistake tags including "No mistake", takeaway.
 - Everything is optional except for backtests, which need setup, direction, entry, stop and a result.
 - Fast logging: **Save & add another** keeps mode, symbol, setup, session and date. **Copy last trade** fills setup and context from the last saved trade. A new trade after a backtest starts in Backtest mode.
@@ -109,6 +110,7 @@ css/styles.css             theme tokens (light/dark) and components
 js/core.js                 tool registry, tabs, routing, helpers
 js/setups-data.js          setups playbook content (edit this to add guidelines)
 js/store.js                IndexedDB storage
+js/tranches.js             Tranche exits: realized R, quick outcomes, CSV text
 js/csv.js                  CSV parse/write (journal.csv format)
 js/sync.js                 optional GitHub CSV sync
 js/app.js                  journal tool

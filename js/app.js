@@ -58,6 +58,7 @@
     all: [],
     book: "indices",
     lists: JSON.parse(JSON.stringify(DEFAULT_LISTS)),
+    plan: Tranches.clonePlan(), // default exit plan (Settings → Exit plan), copied into each new trade
     sort: { key: "date", dir: -1 },
     view: [],
     shown: PAGE,
@@ -99,7 +100,18 @@
     const risk = Math.abs(e - s);
     return risk > 0 ? Math.round((Math.abs(tp - e) / risk) * 100) / 100 : null;
   }
-  const rOf = (t) => (num(t.r) != null ? num(t.r) : computedR(t));
+  /** R as logged; else realized from tranche fills; else from entry, stop and exit price. */
+  const rOf = (t) => (num(t.r) != null ? num(t.r) : Tranches.used(t) && Tranches.realizedR(t.tranches) != null ? Tranches.realizedR(t.tranches) : computedR(t));
+  /** Price at a given R for this trade (for tranche targets and the average exit). */
+  function priceAtR(t, r) {
+    const e = num(t.entryPrice), s = num(t.stopPrice);
+    if (e == null || s == null || r == null || !t.direction) return null;
+    const risk = Math.abs(e - s);
+    if (!risk) return null;
+    const p = t.direction === "Long" ? e + r * risk : e - r * risk;
+    const dp = Math.min(6, Math.max(((String(e).split(".")[1] || "").length), ((String(s).split(".")[1] || "").length)));
+    return Number(p.toFixed(dp));
+  }
   /** Trades saved before Mode existed count as Live. */
   const modeOf = (t) => t.mode || "Live";
   const stacksOf = (t) => (Array.isArray(t.stacks) ? t.stacks : []);
@@ -179,6 +191,7 @@
         await Store.setMeta("lists", state.lists);
       }
       await Store.setMeta("listsVersion", LISTS_VERSION);
+      state.plan = Tranches.clonePlan(await Store.getMeta("exitPlan", null));
     } catch (e) {
       console.error(e);
       toast("This browser blocked local storage. Trades can't be saved here.", 6000);
@@ -504,12 +517,14 @@
       kv("Followed plan", t.followedPlan) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
       kv("Time in trade", fmtMinutes(minutesInTrade(t))) +
-      kv("How it ended", t.exitReason) + kv("Result log", t.result) +
+      kv("How it ended", t.exitReason) +
+      kv("Tranches", Tranches.used(t) ? Tranches.describe(t.tranches) + (Tranches.openPct(t.tranches) ? " (" + Tranches.openPct(t.tranches) + "% open)" : "") : "") +
+      kv("Result log", t.result) +
       kv("MFE / MAE", num(t.mfeR) != null || num(t.maeR) != null ? (num(t.mfeR) != null ? t.mfeR + "R" : "–") + " / " + (num(t.maeR) != null ? t.maeR + "R" : "–") : "") +
       kv("Hit 1R first", t.hit1R) + kv("Emotion", t.emotion ? t.emotion + " / 5" : "") +
       kv("Entry", price(t.entryPrice)) + kv("Stop loss", price(t.stopPrice)) + kv("Take profit", price(t.targetPrice)) + kv("Exit price", price(t.exitPrice)) +
       kv("Planned R:R", prr == null ? "" : "1 : " + prr) +
-      kv("R from prices", cr == null || num(t.r) == null || cr === num(t.r) ? "" : fmtR(cr)) +
+      kv("R from prices", cr == null || num(t.r) == null || cr === num(t.r) || Tranches.used(t) ? "" : fmtR(cr)) +
       kv("Size", t.size) + kv("P&L", num(t.pnl) == null ? "" : fmtNum(t.pnl, 2)) +
       "</dl>" +
       ((t.tags || []).length ? '<div class="note-block"><h4>Mistakes / tags</h4><div class="tags">' + t.tags.map((g) => '<span class="tag">' + esc(g) + "</span>").join("") + "</div></div>" : "") +
@@ -577,8 +592,12 @@
     if (isNew) { if (state.book === "crypto") t.book = "crypto"; else delete t.book; }
     if (isNew && !(prefill && prefill.tradeNo)) t.tradeNo = nextTradeNo(t.symbol, t.date);
     state.editor = { isNew, trade: t, charts: (t.charts || []).map((c) => ({ id: c.id, caption: c.caption || "" })), removed: [] };
+    // Old trades stay single-exit; new trades start with the default exit plan when it's switched on.
+    state.editor.tranches = Tranches.used(t) ? t.tranches.map((x) => Object.assign({}, x))
+      : isNew && state.plan.enabled ? planTranches() : null;
 
     fillEditorFields(t);
+    renderTranches();
     $("ed-copy-last").hidden = !isNew || !state.trades.length;
     $("ed-save-next").hidden = !isNew;
     $("ed-eyebrow").textContent = (isNew ? "New " : "Edit ") + (bookOf(t) === "crypto" ? "crypto trade" : "trade");
@@ -639,6 +658,12 @@
     t.grade = grade ? grade.value : "";
     const fourS = document.querySelector('input[name="fourS"]:checked');
     t.fourS = fourS ? fourS.value : "";
+    const tr = state.editor.tranches;
+    if (tr && tr.length) {
+      t.tranches = tr.map((x) => ({ pct: num(x.pct) || 0, target: num(x.target), r: num(x.r) }));
+      const rr = Tranches.realizedR(t.tranches);
+      if (rr != null) t.r = rr; // R follows the tranche fills
+    } else delete t.tranches;
     return t;
   }
 
@@ -684,7 +709,16 @@
       const rs = rangeFromSetup(input.value);
       if (rs) $("e-rangeState").value = rs;
     }
-    if (field === "exitReason" && input.value) {
+    if (field === "exitReason" && input.value && state.editor.tranches) {
+      // With tranches, TP fills every tranche at its target, SL stops all, BE closes whatever is still open at BE.
+      const tr = state.editor.tranches;
+      tr.forEach((x) => {
+        if (value === "TP") x.r = num(x.target);
+        else if (value === "SL") x.r = -1;
+        else if (value === "BE" && !Tranches.hit(x)) x.r = 0;
+      });
+      renderTranches();
+    } else if (field === "exitReason" && input.value) {
       const t = readEditor(), prr = plannedRR(t);
       const setR = (r) => { if ($("e-r").value.trim() === "") $("e-r").value = r; };
       const setExit = (p) => { if (p != null && $("e-exitPrice").value.trim() === "") $("e-exitPrice").value = p; };
@@ -717,8 +751,15 @@
     const parts = [];
     if (cr != null) parts.push("prices give " + fmtR(cr));
     if (prr != null) parts.push("planned 1:" + prr);
+    const trR = t.tranches ? Tranches.realizedR(t.tranches) : null;
+    if (trR != null) parts.unshift("from tranches");
     $("r-hint").textContent = parts.join(" · ");
     $("e-r").placeholder = cr != null ? String(cr) : "auto";
+    if (trR != null) $("e-r").value = trR;
+    $("e-r").readOnly = trR != null;
+    $("e-r").title = trR != null ? "Worked out from the tranche fills below. Change the fills to change R." : "";
+    $("r-chips").classList.toggle("is-locked", trR != null);
+    trancheSummary(t);
     $("planned-r").textContent = prr == null ? "–" : prr + "R";
     $("planned-r").title = prr == null ? "Enter entry, stop and take profit" : "Reward ÷ risk from your prices";
     const mins = minutesInTrade(t);
@@ -728,6 +769,120 @@
     sessionWarning(t);
     const rs = rangeFromSetup(t.setup);
     $("range-hint").textContent = rs && t.rangeState && rs !== t.rangeState ? "setup says " + rs : "";
+  }
+
+  /* ---------- Tranche exits (trade form) ---------- */
+  const planTranches = (plan) => Tranches.clonePlan(plan || state.plan).tranches.map((x) => ({ pct: x.pct, target: x.target, r: null }));
+  const trCls = (r) => (r == null ? "" : r > 0.05 ? "win" : r < -0.05 ? "loss" : "be");
+
+  /** Rebuild the tranche rows (structure changes only; typing updates state in place so focus is kept). */
+  function renderTranches() {
+    const tr = state.editor && state.editor.tranches;
+    $("e-useTranches").checked = !!tr;
+    $("tr-body").hidden = !tr;
+    $("tr-add").hidden = !tr || tr.length >= Tranches.MAX;
+    $("tranche-box").classList.toggle("on", !!tr);
+    $("tr-plan-hint").textContent = tr ? tr.map((x) => x.pct + "% @" + (x.target == null ? "?" : x.target) + "R").join(" · ") : "single exit";
+    if (!tr) { $("tr-rows").innerHTML = ""; $("tr-scenarios").innerHTML = ""; return; }
+    $("tr-rows").innerHTML = tr.map((x, i) => {
+      const chip = (label, r, c) => '<button type="button" class="chip-btn ' + c + '" data-tr-fill="' + (r == null ? "" : r) + '"' + (label === "Hit" ? " data-tr-hit" : "") +
+        ' aria-pressed="' + (r != null && num(x.r) === r) + '">' + label + "</button>";
+      return '<div class="tr-row" data-i="' + i + '">' +
+        '<b class="tr-name">TP' + (i + 1) + "</b>" +
+        '<label class="tr-in">Size<span class="tr-unit"><input data-tr="pct" type="number" min="1" max="100" step="any" inputmode="decimal" value="' + esc(x.pct) + '" aria-label="TP' + (i + 1) + ' size in percent">%</span></label>' +
+        '<label class="tr-in">Target<span class="tr-unit"><input data-tr="target" type="number" step="any" inputmode="decimal" value="' + esc(x.target == null ? "" : x.target) + '" aria-label="TP' + (i + 1) + ' target in R">R</span></label>' +
+        '<span class="tr-price mono small muted" data-tr-price></span>' +
+        '<span class="chips">' + chip("Hit", num(x.target), "win") + chip("BE", 0, "be") + chip("SL", -1, "loss") + "</span>" +
+        '<label class="tr-in">Closed at<span class="tr-unit"><input data-tr="r" type="number" step="any" inputmode="decimal" placeholder="open" value="' + esc(x.r == null ? "" : x.r) + '" aria-label="TP' + (i + 1) + ' closed at R">R</span></label>' +
+        (tr.length > 1 ? '<button type="button" class="btn ghost small icon" data-tr-remove title="Remove TP' + (i + 1) + '" aria-label="Remove TP' + (i + 1) + '">✕</button>' : "") +
+        "</div>";
+    }).join("");
+    renderTrancheScenarios();
+    updateEditorTitle();
+  }
+
+  function renderTrancheScenarios() {
+    const tr = state.editor && state.editor.tranches;
+    if (!tr) return;
+    const cur = tr.map((x) => num(x.r));
+    $("tr-scenarios").innerHTML = Tranches.scenarios(tr, state.plan.beAfterTP1).map((sc) => {
+      const on = sc.fills.every((v, i) => v != null && cur[i] === v);
+      return '<button type="button" class="chip-btn ' + trCls(sc.r) + '" data-tr-scn="' + sc.id + '" aria-pressed="' + on + '">' + esc(sc.label) + " " + esc(fmtR(sc.r)) + "</button>";
+    }).join("");
+  }
+
+  /** Summary line, target prices and fill chips, refreshed on every edit. */
+  function trancheSummary(t) {
+    const tr = state.editor && state.editor.tranches;
+    if (!tr) return;
+    document.querySelectorAll("#tr-rows .tr-row").forEach((row) => {
+      const x = tr[Number(row.dataset.i)]; if (!x) return;
+      const p = priceAtR(t, num(x.target));
+      row.querySelector("[data-tr-price]").textContent = p == null ? "" : "@ " + p;
+      row.querySelectorAll("[data-tr-fill]").forEach((b) => {
+        if (b.hasAttribute("data-tr-hit")) b.dataset.trFill = num(x.target) == null ? "" : num(x.target);
+        b.setAttribute("aria-pressed", String(num(x.r) != null && b.dataset.trFill !== "" && num(x.r) === Number(b.dataset.trFill)));
+      });
+    });
+    const sum = Tranches.pctSum(tr), rr = Tranches.realizedR(tr), open = Tranches.openPct(tr);
+    const avg = rr != null && !open ? priceAtR(t, rr) : null;
+    const parts = [];
+    if (Math.abs(sum - 100) > 0.01) parts.push('<span class="err">Sizes add up to ' + esc(sum) + "%, not 100%</span>");
+    parts.push("Full plan pays <b>" + esc(fmtR(Tranches.plannedR(tr))) + "</b>");
+    if (rr != null) parts.push("realized <b class=\"" + trCls(rr) + "\">" + esc(fmtR(rr)) + "</b>" + (open ? " with " + esc(open) + "% still open" : ""));
+    else parts.push("tap an outcome or mark each TP");
+    if (avg != null) parts.push("average exit " + esc(avg));
+    $("tr-summary").innerHTML = parts.join(" · ");
+    renderTrancheScenarios();
+  }
+
+  function setTrancheCount(n) {
+    const tr = state.editor.tranches;
+    const split = Tranches.evenSplit(n);
+    while (tr.length < n) tr.push({ pct: 0, target: (num((tr[tr.length - 1] || {}).target) || 0) + 1, r: null });
+    tr.length = n;
+    tr.forEach((x, i) => { x.pct = split[i]; });
+    renderTranches();
+  }
+
+  function onTrancheClick(e) {
+    const tr = state.editor && state.editor.tranches;
+    if (!tr) return;
+    const scn = e.target.closest("[data-tr-scn]");
+    if (scn) {
+      const sc = Tranches.scenarios(tr, state.plan.beAfterTP1).find((x) => x.id === scn.dataset.trScn);
+      if (!sc) return;
+      const again = scn.getAttribute("aria-pressed") === "true";
+      tr.forEach((x, i) => { x.r = again ? null : sc.fills[i]; });
+      $("e-exitReason").value = again ? "" : sc.exitReason;
+      if (!again && num(tr[0].target) >= 1) $("e-hit1R").value = Tranches.hit(tr[0]) ? "Yes" : sc.id === "sl" || sc.id === "be" ? "No" : $("e-hit1R").value;
+      if (again) $("e-r").value = "";
+      renderTranches();
+      return;
+    }
+    const row = e.target.closest(".tr-row"); if (!row) return;
+    const x = tr[Number(row.dataset.i)];
+    const fill = e.target.closest("[data-tr-fill]");
+    if (fill && fill.dataset.trFill !== "") {
+      const v = Number(fill.dataset.trFill);
+      x.r = num(x.r) === v ? null : v;
+      row.querySelector('[data-tr="r"]').value = x.r == null ? "" : x.r;
+      if (Tranches.realizedR(tr) == null) $("e-r").value = "";
+      updateEditorTitle();
+      return;
+    }
+    if (e.target.closest("[data-tr-remove]")) { tr.splice(Number(row.dataset.i), 1); setTrancheCount(tr.length); }
+  }
+
+  function onTrancheInput(e) {
+    const tr = state.editor && state.editor.tranches;
+    const key = e.target.dataset && e.target.dataset.tr;
+    if (!tr || !key) return false;
+    const x = tr[Number(e.target.closest(".tr-row").dataset.i)];
+    x[key] = key === "pct" ? num(e.target.value) || 0 : num(e.target.value);
+    if (key === "r" && Tranches.realizedR(tr) == null) $("e-r").value = "";
+    $("tr-plan-hint").textContent = tr.map((y) => y.pct + "% @" + (y.target == null ? "?" : y.target) + "R").join(" · ");
+    return true;
   }
 
   async function renderChartList() {
@@ -770,6 +925,11 @@
       if (t.entryPrice == null || t.stopPrice == null) missing.push("entry and stop price");
       if (rOf(t) == null && !t.exitReason) missing.push("result (R or how it ended)");
       if (missing.length) { toast("Backtests need: " + missing.join(", ") + ".", 5000); return; }
+    }
+    if (t.tranches) {
+      const sum = Tranches.pctSum(t.tranches);
+      if (Math.abs(sum - 100) > 0.01) { toast("Tranche sizes must add up to 100% (now " + sum + "%).", 5000); return; }
+      if (t.tranches.some((x) => x.target == null)) { toast("Give each tranche a target in R.", 5000); return; }
     }
     const dup = state.trades.find((x) => x.id !== t.id && tradeName(x) === tradeName(t));
     if (dup) { toast(tradeName(t) + " already exists. Change the trade number."); $("e-tradeNo").focus(); return; }
@@ -840,7 +1000,7 @@
       const rec = await Store.getChart(c.id);
       if (rec) charts[c.id] = await blobToDataURL(rec.blob);
     }
-    const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, trades: state.all, charts };
+    const payload = { app: "trading-toolkit/journal", version: 1, exportedAt: new Date().toISOString(), lists: state.lists, exitPlan: state.plan, trades: state.all, charts };
     download("trading-journal-backup-" + todayISO() + ".json", new Blob([JSON.stringify(payload)], { type: "application/json" }));
     await Store.setMeta("lastBackup", Date.now());
     updateUsage();
@@ -856,6 +1016,7 @@
       }
       const res = await mergeTrades(payload.trades);
       if (payload.lists) { state.lists = mergeLists(state.lists, payload.lists); await Store.setMeta("lists", state.lists); }
+      if (payload.exitPlan) { state.plan = Tranches.clonePlan(payload.exitPlan); await Store.setMeta("exitPlan", state.plan); fillPlanEditor(); }
       afterBulk();
       toast("Restored: " + res.added + " added, " + res.updated + " updated");
     } catch (e) { toast("Restore failed: " + e.message, 6000); }
@@ -1002,6 +1163,40 @@
     Object.entries(LIST_FIELDS).forEach(([k, id]) => { $(id).value = (state.lists[k] || []).join("\n"); });
   }
 
+  /* Exit plan editor (Settings → Exit plan). Edits a draft; Save stores it for new trades. */
+  let planDraft = null;
+  function fillPlanEditor() {
+    planDraft = Tranches.clonePlan(state.plan);
+    $("set-tranches-state").textContent = state.plan.enabled ? state.plan.tranches.map((x) => x.pct + "% @" + x.target + "R").join(" · ") : "Single exit";
+    renderPlanEditor();
+  }
+  function renderPlanEditor() {
+    const p = planDraft;
+    $("s-tr-enabled").checked = p.enabled;
+    $("s-tr-be").checked = p.beAfterTP1;
+    document.querySelectorAll('input[name="trCount"]').forEach((el) => { el.checked = Number(el.value) === p.tranches.length; });
+    $("s-tr-rows").innerHTML = p.tranches.map((x, i) =>
+      '<div class="tr-row" data-i="' + i + '"><b class="tr-name">TP' + (i + 1) + "</b>" +
+      '<label class="tr-in">Size<span class="tr-unit"><input data-plan="pct" type="number" min="1" max="100" step="any" value="' + esc(x.pct) + '" aria-label="TP' + (i + 1) + ' size in percent">%</span></label>' +
+      '<label class="tr-in">Target<span class="tr-unit"><input data-plan="target" type="number" step="any" value="' + esc(x.target == null ? "" : x.target) + '" aria-label="TP' + (i + 1) + ' target in R">R</span></label></div>').join("");
+    planSummary();
+  }
+  function planSummary() {
+    const p = planDraft, sum = Tranches.pctSum(p.tranches);
+    const sc = Tranches.scenarios(p.tranches, p.beAfterTP1).filter((x) => x.id !== "sl" && x.id !== "be");
+    $("s-tr-summary").innerHTML = (Math.abs(sum - 100) > 0.01 ? '<span class="err">Sizes add up to ' + esc(sum) + "%, not 100%.</span> " : "") +
+      sc.map((x) => esc(x.label) + " pays <b>" + esc(fmtR(x.r)) + "</b>").join(" · ") + ". A full stop is −1R.";
+  }
+  async function savePlan() {
+    const p = planDraft;
+    if (Math.abs(Tranches.pctSum(p.tranches) - 100) > 0.01) { toast("Tranche sizes must add up to 100%."); return; }
+    if (p.tranches.some((x) => x.target == null)) { toast("Give each tranche a target in R."); return; }
+    state.plan = Tranches.clonePlan(p);
+    await Store.setMeta("exitPlan", state.plan);
+    fillPlanEditor();
+    toast("Exit plan saved. New trades start with it.");
+  }
+
   async function updateUsage() {
     const est = await Store.estimate();
     const charts = state.all.reduce((n, t) => n + (t.charts || []).length, 0);
@@ -1112,11 +1307,11 @@
         macroTrend: "Down", microTrend: "Down", entryTime: "16:20", r: 0, result: "BE@17:02", takeaways: "Example: moved to breakeven after 1R, stopped at entry.", tags: ["Example"], grade: "B" },
     ] : [
       { symbol: "US100", date: iso(3), direction: "Short", setup: "OR Swing Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "US Open", timeframe: "M1",
-        entryTime: "22:39", exitTime: "22:52", entryPrice: 21050, stopPrice: 21070, targetPrice: 21010, exitPrice: 21010, result: "TP@22:52", takeaways: "Example: clean re-break of the OR low, held to target.", tags: ["Example"], grade: "A" },
+        entryTime: "22:39", exitTime: "22:52", entryPrice: 21050, stopPrice: 21070, targetPrice: 21010, exitPrice: 21010, result: "TP1@22:44, TP2@22:52", tranches: [{ pct: 50, target: 1, r: 1 }, { pct: 50, target: 2, r: 2 }], r: 1.5, takeaways: "Example: clean re-break of the OR low, half off at 1R, rest at 2R.", tags: ["Example"], grade: "A" },
       { symbol: "US30", date: iso(2), direction: "Long", setup: "IR Swing Continuation Setup", entryApproach: "Semi-Aggressive", entryType: "Swing Confirmation", session: "US Open", timeframe: "M1",
         entryTime: "22:30", exitTime: "22:41", entryPrice: 44210, stopPrice: 44180, exitPrice: 44180, result: "-1R@22:41", takeaways: "Example: entered before confirmation and got stopped.", tags: ["Example", "Early entry"], grade: "C" },
       { symbol: "GER40", date: iso(1), direction: "Long", setup: "OR Swing Continuation Setup", entryApproach: "Transition", entryType: "Level Re-break Entry", session: "EU Open", timeframe: "M1",
-        entryTime: "16:12", r: 0, result: "BE@16:27", takeaways: "Example: moved to breakeven after 1R, stopped at entry.", tags: ["Example"], grade: "B" },
+        entryTime: "16:12", tranches: [{ pct: 50, target: 1, r: 1 }, { pct: 50, target: 2, r: 0 }], r: 0.5, result: "TP1@16:19, BE@16:27", takeaways: "Example: half off at 1R, stop to breakeven, rest closed at entry.", tags: ["Example"], grade: "B" },
     ];
     const put = [];
     for (let i = 0; i < ex.length; i++) {
@@ -1135,7 +1330,7 @@
   function bind() {
     $("btn-new").addEventListener("click", () => openEditor(null));
     const openSettings = async (github) => {
-      fillListEditors(); updateUsage(); await loadSyncForm(); syncStatus("");
+      fillListEditors(); fillPlanEditor(); updateUsage(); await loadSyncForm(); syncStatus("");
       $("wipe-confirm").hidden = true;
       if (github) $("set-github").open = true;
       $("settings").showModal();
@@ -1179,7 +1374,15 @@
       $("e-symbol").dispatchEvent(new Event("change", { bubbles: true }));
       updateEditorTitle();
     });
+    $("e-useTranches").addEventListener("change", (e) => {
+      state.editor.tranches = e.target.checked ? planTranches(state.plan.tranches.length > 1 ? state.plan : Tranches.DEFAULT_PLAN) : null;
+      if (!e.target.checked) $("e-r").value = "";
+      renderTranches();
+    });
+    $("tr-add").addEventListener("click", () => { if (state.editor.tranches.length < Tranches.MAX) setTrancheCount(state.editor.tranches.length + 1); });
+    $("tranche-box").addEventListener("click", onTrancheClick);
     $("r-chips").addEventListener("click", (e) => {
+      if ($("e-r").readOnly) { toast("R comes from the tranche fills. Change those, or untick Scale out in tranches."); return; }
       const b = e.target.closest("[data-r]"); if (!b) return;
       $("e-r").value = b.dataset.r;
       updateEditorTitle();
@@ -1272,6 +1475,7 @@
         state.editor.charts[i].caption = e.target.value;
         return;
       }
+      onTrancheInput(e);
       updateEditorTitle();
     });
     ["e-symbol", "e-date"].forEach((id) => $(id).addEventListener("change", () => {
@@ -1348,6 +1552,24 @@
     };
     $("in-csv").addEventListener("change", async (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) runImport(await f.text()); });
     $("btn-paste-import").addEventListener("click", () => { const v = $("in-paste").value; if (v.trim()) runImport(v); });
+    $("set-tranches").addEventListener("input", (e) => {
+      const k = e.target.dataset && e.target.dataset.plan;
+      if (k) { planDraft.tranches[Number(e.target.closest(".tr-row").dataset.i)][k] = k === "pct" ? num(e.target.value) || 0 : num(e.target.value); planSummary(); }
+    });
+    $("set-tranches").addEventListener("change", (e) => {
+      if (e.target.id === "s-tr-enabled") planDraft.enabled = e.target.checked;
+      else if (e.target.id === "s-tr-be") planDraft.beAfterTP1 = e.target.checked;
+      else if (e.target.name === "trCount") {
+        const n = Number(e.target.value), split = Tranches.evenSplit(n), tr = planDraft.tranches;
+        while (tr.length < n) tr.push({ pct: 0, target: (num((tr[tr.length - 1] || {}).target) || 0) + 1 });
+        tr.length = n; tr.forEach((x, i) => { x.pct = split[i]; });
+        renderPlanEditor();
+        return;
+      } else return;
+      planSummary();
+    });
+    $("btn-tr-save").addEventListener("click", savePlan);
+    $("btn-tr-reset").addEventListener("click", () => { planDraft = Tranches.clonePlan(Tranches.DEFAULT_PLAN); renderPlanEditor(); toast("Reset to 50% at 1R, 50% at 2R. Click Save exit plan to keep it."); });
     $("btn-lists-save").addEventListener("click", async () => {
       Object.entries(LIST_FIELDS).forEach(([k, id]) => { state.lists[k] = [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))]; });
       await Store.setMeta("lists", state.lists);

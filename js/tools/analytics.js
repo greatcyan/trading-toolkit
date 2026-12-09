@@ -334,6 +334,33 @@
       (p80 != null ? " 80% of your winners went no more than <b>" + esc(fmtNum(p80, 2)) + "R</b> against you" + (p80 < 0.7 ? ", so your stop may be wider than it needs to be." : ".") : "") + "</p>";
   }
 
+  /* Scale-out: how often each TP is reached, and how the split compares with taking everything at TP1
+     or holding everything for the last TP (stop to BE after TP1). Uses each trade's own plan and fills. */
+  function trancheCard(data) {
+    const T = window.Tranches;
+    const rows = data.filter((x) => T.used(x.t) && !T.openPct(x.t.tranches) && T.filled(x.t.tranches).length === x.t.tranches.length);
+    if (!rows.length) return '<p class="muted an-empty">No closed trades with tranche exits yet. Tick <b>Scale out in tranches</b> in the trade form (or set it as your default in Settings → Exit plan).</p>';
+    const maxN = Math.max(...rows.map((x) => x.t.tranches.length));
+    const hits = Array.from({ length: maxN }, (_, i) => {
+      const has = rows.filter((x) => x.t.tranches[i]);
+      return { n: has.length, hit: has.filter((x) => T.hit(x.t.tranches[i])).length };
+    });
+    const sumOf = (f) => rows.reduce((a, x) => a + f(x.t.tranches), 0);
+    const actual = sumOf((tr) => T.realizedR(tr));
+    const allTP1 = sumOf((tr) => (T.hit(tr[0]) ? Number(tr[0].target) : Number(tr[0].r)));
+    const allLast = sumOf((tr) => { const l = tr[tr.length - 1]; return T.hit(l) ? Number(l.target) : T.hit(tr[0]) ? 0 : Number(tr[0].r); });
+    const strat = [["Your tranches (actual)", actual], ["Everything at TP1", allTP1], ["Everything at the last TP, stop to BE after TP1", allLast]];
+    const best = Math.max(...strat.map((x) => x[1]));
+    const p = (h) => (h.n ? Math.round((h.hit / h.n) * 100) + "%" : "–");
+    return '<div class="two"><div class="an-table-wrap"><table class="an-table"><thead><tr><th>Target</th><th class="num">Reached</th><th class="num">Trades</th></tr></thead><tbody>' +
+      hits.map((h, i) => "<tr><td>TP" + (i + 1) + '</td><td class="num">' + p(h) + '</td><td class="num">' + h.hit + " / " + h.n + "</td></tr>").join("") +
+      '</tbody></table></div><div class="an-table-wrap"><table class="an-table"><thead><tr><th>Exit style</th><th class="num">Net R</th><th class="num">Per trade</th></tr></thead><tbody>' +
+      strat.map(([label, v]) => '<tr class="' + (v === best && rows.length >= 3 ? "an-best" : "") + '"><td>' + esc(label) + '</td><td class="num ' + cls(v) + '">' + esc(fmtR(v)) +
+        '</td><td class="num ' + cls(v / rows.length) + '">' + esc(fmtR(v / rows.length)) + "</td></tr>").join("") +
+      '</tbody></table></div></div><p class="muted small an-note">Based on ' + rows.length + " closed trade" + (rows.length === 1 ? "" : "s") +
+      " with tranche exits. The other exit styles replay the same trades: if TP1 was never reached, they lose what your trade lost.</p>";
+  }
+
   function streaks(data) {
     let bestW = 0, bestL = 0, w = 0, l = 0;
     data.forEach((x) => {
@@ -473,6 +500,7 @@
     root.querySelector("#an-4s").innerHTML = fourSCompare(data);
     root.querySelector("#an-scorecard").innerHTML = setupScorecard(data);
     mfeCard(root.querySelector("#an-mfe"), data);
+    root.querySelector("#an-tranches").innerHTML = trancheCard(data);
     root.querySelector("#an-empty-all").hidden = J.trades(state.book).length > 0;
     root.querySelector("#an-empty-all").innerHTML = state.book === "crypto"
       ? '<p>No crypto trades yet. Log a few in the <a href="#crypto">Crypto Journal</a>, or load the example trades there, and your analytics show up here.</p>'
@@ -539,6 +567,10 @@
         <section class="card" id="an-mfe">
           <div class="card-head"><h3>MFE: where should the target sit?</h3><span class="muted small">How far price went in your favour, in R</span></div>
           <div class="two"><div id="an-mfe-hist"></div><div id="an-mfe-body"></div></div>
+        </section>
+        <section class="card">
+          <div class="card-head"><h3>Scale-out: tranche exits</h3><span class="muted small">How often each TP is reached, and what your split earns vs one exit</span></div>
+          <div id="an-tranches"></div>
         </section>
         <section class="card">
           <div class="card-head"><h3>4S Go / No-Go</h3><span class="muted small">Trades that passed all 4 checks vs the rest</span></div>
