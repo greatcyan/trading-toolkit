@@ -49,6 +49,7 @@
   .su .su-chart-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
   .su-lightbox { position: fixed; inset: 0; z-index: 300; background: rgb(0 0 0 / 0.85); display: grid; place-items: center; cursor: zoom-out; }
   .su-lightbox img { width: 95vw; height: 90vh; object-fit: contain; }
+  .su .su-example ol { margin: 0 0 8px; padding-left: 20px; font-size: 0.92rem; display: flex; flex-direction: column; gap: 3px; }
   .su .su-empty { border: 1px dashed var(--line-strong, var(--line)); border-radius: 6px; padding: 7px 10px; color: var(--muted); font-size: 0.85rem; font-style: italic; }
   `;
 
@@ -67,7 +68,17 @@
       "</div>" +
       SECTIONS.map((sec) => sectionHtml(setup, sec)).join("") +
       '<div class="su-sec"><h5>Sample chart</h5><div data-chart="' + esc(setup.id) + '"></div></div>' +
+      (setup.examples || []).map(exampleHtml).join("") +
       "</article>";
+  }
+
+  // Worked example: a real trade broken down step by step, with its own built-in diagram.
+  function exampleHtml(ex) {
+    const items = (ex.points || []).filter((x) => String(x).trim());
+    return '<div class="su-sec su-example"><h5>Worked example' + (ex.title ? ": " + esc(ex.title) : "") + "</h5>" +
+      (items.length ? "<ol>" + items.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol>" : "") +
+      (ex.chart ? '<img class="su-chart-img" src="' + esc(ex.chart) + '" alt="Worked example diagram" data-zoom-src="' + esc(ex.chart) + '">' : "") +
+      "</div>";
   }
 
   /* ---------- Sample charts: kept in this browser and, when GitHub sync is set up, in the private data repo ---------- */
@@ -146,8 +157,8 @@
     catch (e) { toast("Removed here, but the GitHub delete failed: " + e.message, 6000); }
   }
 
-  function zoom(id) {
-    const url = chartUrl(id);
+  function zoom(id, src) {
+    const url = src || chartUrl(id);
     if (!url) return;
     const box = document.createElement("div");
     box.className = "su-lightbox";
@@ -206,6 +217,8 @@
         if (rm) { removeChart(rm.dataset.remove); return; }
         const z = e.target.closest("[data-zoom]");
         if (z) { zoom(z.dataset.zoom); return; }
+        const zs = e.target.closest("[data-zoom-src]");
+        if (zs) { zoom(null, zs.dataset.zoomSrc); return; }
         const drop = e.target.closest("[data-drop]");
         if (drop) drop.focus();
       });
