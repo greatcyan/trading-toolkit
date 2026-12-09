@@ -8,6 +8,7 @@
   const PLAYBOOK_SETUPS = ((ITJ.setups && ITJ.setups.groups) || [])
     .reduce((a, g) => a.concat((g.setups || []).map((x) => x.journalName).filter(Boolean)), []);
   const MISTAKE_TAGS = ["No mistake", "Early entry", "Late entry", "Moved SL", "No signal", "FOMO", "Cut winner", "Revenge trade"];
+  const PIVOT_LEVELS = ["R1", "R2", "R3", "S1", "S2", "S3"];
   const DEFAULT_LISTS = {
     symbols: ["US100", "US30", "US500", "GER40", "HK50"],
     cryptoSymbols: ["BTC", "ETH", "CVX", "NES", "PIEVERSE", "MMT", "NIGHT", "DGAI", "INIT", "ROBO"],
@@ -16,9 +17,9 @@
     types: ["Level Re-break Entry", "Swing Confirmation"],
     sessions: ["Asia", "EU Open", "US Open"],
     tags: MISTAKE_TAGS.slice(),
-    stacks: ["Key level", "Minor level", "Pivot", "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
+    stacks: ["Key level", "Minor level", "Pivot", ...PIVOT_LEVELS, "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
   };
-  const LISTS_VERSION = 2;
+  const LISTS_VERSION = 3;
 
   /* Quick-pick chip groups in the trade form. Each writes to the input #e-<field>.
      opts: fixed values, or list: a key of state.lists. multi: several values joined with "; ". */
@@ -167,15 +168,23 @@
       state.all = await Store.allTrades();
       const lists = await Store.getMeta("lists", null);
       if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
-      if (lists && (await Store.getMeta("listsVersion", 1)) < LISTS_VERSION) {
-        // One-time update for backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
-        const add = (key, vals) => vals.slice().reverse().forEach((v) => {
-          if (!state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) state.lists[key].unshift(v);
-        });
-        add("setups", DEFAULT_LISTS.setups);
-        add("tags", MISTAKE_TAGS);
-        add("approaches", DEFAULT_LISTS.approaches);
-        state.lists.approaches = state.lists.approaches.filter((v) => !/^(aggressive|conservative)$/i.test(v));
+      const listsVersion = await Store.getMeta("listsVersion", 1);
+      if (lists && listsVersion < LISTS_VERSION) {
+        const has = (key, v) => state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase());
+        if (listsVersion < 2) {
+          // Backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
+          const add = (key, vals) => vals.slice().reverse().forEach((v) => { if (!has(key, v)) state.lists[key].unshift(v); });
+          add("setups", DEFAULT_LISTS.setups);
+          add("tags", MISTAKE_TAGS);
+          add("approaches", DEFAULT_LISTS.approaches);
+          state.lists.approaches = state.lists.approaches.filter((v) => !/^(aggressive|conservative)$/i.test(v));
+        }
+        if (listsVersion < 3) {
+          // Pivot point levels as stacks, placed right after "Pivot" (or at the end if it was removed).
+          const missing = PIVOT_LEVELS.filter((v) => !has("stacks", v));
+          const at = state.lists.stacks.findIndex((x) => x.toLowerCase() === "pivot");
+          state.lists.stacks.splice(at < 0 ? state.lists.stacks.length : at + 1, 0, ...missing);
+        }
         await Store.setMeta("lists", state.lists);
       }
       await Store.setMeta("listsVersion", LISTS_VERSION);
