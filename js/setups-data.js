@@ -144,6 +144,23 @@
             reminders: [
               "No strong confluence in the inversion zone: wait for an OR transition or a raid high into a range trade.",
             ],
+            examples: [
+              {
+                title: "FVG inversion long, NQ (US Tech 100), 10 Dec 2026 (M15 + M1)",
+                chart: "img/setups/ir-fvg-inversion-long-example-nq.svg",
+                points: [
+                  "M15 context: price drifted down inside the range into M15 support (about 29,495), with an M15 FVG overhead at about 29,600 to 29,632.",
+                  "Key level rejection: price swept below M15 support to about 29,468 and got rejected. RSI was oversold (under 30) at the low.",
+                  "Why it moved: the M15 support bounce gives momentum. The run back up took only a few M1 candles.",
+                  "M1 trigger: price re-broke the M1 FVG and held above the MAs, then an EOC signal printed.",
+                  "Entry stacks: KL rejection + RSI oversold + above the MAs + M1 FVG re-break.",
+                  "Entry: market entry at about 29,548.5 on the EOC signal.",
+                  "SL stack: below the MAs and below the M1 parallel level (about 29,515.1, roughly 33 points of risk).",
+                  "TP navigation: 50% sold at 1R (about 29,582), 50% sold at 2R (about 29,616) inside the M15 FVG. Result about 2.03R.",
+                  "Agility: momentum moves off an M15 support rejection are very quick. Have the order, SL and 1R/2R ready before the signal; once EOC prints, act at market, don't wait for a better price.",
+                ],
+              },
+            ],
           },
           {
             id: "ir-swing-continuation",

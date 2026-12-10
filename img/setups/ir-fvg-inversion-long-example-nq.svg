@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 470" width="920" height="470" font-family="Inter, Segoe UI, Arial, sans-serif">
+<title>Worked example: IR FVG inversion long, NQ. M15 support bounce, M1 FVG re-break, buy above the MAs, 2R into the M15 FVG.</title>
+<style>.t{font-size:17px;font-weight:700;fill:#111418} .s{font-size:12.5px;fill:#667085} .n{font-size:12.5px;fill:#344054;font-style:italic}
+.price{fill:none;stroke:#111418;stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.fvg{fill:#2563eb;fill-opacity:.12;stroke:#2563eb;stroke-width:1.3} .sup{fill:#0f8a5f;fill-opacity:.10} .supl{stroke:#0f8a5f;stroke-width:2}
+.mfvg{fill:#2563eb;fill-opacity:.10;stroke:#2563eb;stroke-width:1.1;stroke-dasharray:4 3}
+.pos-rw{fill:#0f8a5f;fill-opacity:.16;stroke:#0f8a5f;stroke-opacity:.5} .pos-rk{fill:#d03b33;fill-opacity:.16;stroke:#d03b33;stroke-opacity:.5}
+.pos-1r{stroke:#0f8a5f;stroke-width:1;stroke-dasharray:4 3} .pos-en{stroke:#2563eb;stroke-width:1.5} .pos-t{font-size:11.5px;font-weight:700} .pos-t.tp{fill:#0b6b48} .pos-t.sl{fill:#b42318}
+.entry{fill:#2563eb;stroke:#fff;stroke-width:2.5} .lbl{font-size:12px;fill:#344054} .c{text-anchor:middle} .e{text-anchor:end} .m{fill:#667085} .k{fill:#2563eb;font-weight:600} .g{fill:#0f6b49;font-weight:600} .r{fill:#b42318;font-weight:600}
+.ma{fill:none;stroke:#c2417a;stroke-width:1.5;stroke-opacity:.8} .par{stroke:#b86e00;stroke-width:1.2;stroke-dasharray:6 4} .mom{fill:none;stroke:#0f8a5f;stroke-width:1.6;stroke-dasharray:5 4}</style>
+<rect fill="#ffffff" width="100%" height="100%"/><line stroke="#e2e5ea" x1="460" x2="460" y1="16" y2="454"/>
+<g><text x="20" y="34" class="t">1 · M15: support bounce, FVG above</text><text x="20" y="54" class="s">Drift down inside the range into M15 support</text><text x="20" y="76" class="n">The rejection at M15 support is the momentum source.</text>
+<rect x="30" y="110" width="410" height="50" class="fvg"/><text x="436" y="128" class="lbl k e">M15 FVG (target area)</text>
+<rect x="30" y="250" width="410" height="110" class="sup"/><line x1="30" x2="440" y1="360" y2="360" class="supl"/><text x="36" y="376" class="lbl g">M15 support</text>
+<path d="M30,150 L60,130 L90,175 L120,145 L150,190 L180,170 L210,215 L240,200 L270,250 L300,235 L330,300 L350,385 L365,330 L380,370 L400,260 L420,150" class="price"/>
+<text x="350" y="404" class="lbl c r">Sweep + rejection</text><path d="M372,350 Q398,300 418,165" class="mom"/><text x="396" y="205" class="lbl g e">Fast move</text>
+<text x="20" y="440" class="lbl m">Bounce off a higher timeframe level = momentum.</text><text x="20" y="456" class="lbl m">The move back into the FVG takes only a few M1 candles.</text></g>
+<g transform="translate(460,0)"><text x="20" y="34" class="t">2 · M1: FVG re-break, buy above the MAs</text><text x="20" y="54" class="s">Market entry 29,548.5 · SL 29,515.1 · 2R 29,616.2 (2.03R)</text><text x="20" y="76" class="n">KL rejection + RSI oversold + above MAs + M1 FVG re-break.</text>
+<rect x="30" y="124" width="410" height="55" class="fvg"/><text x="34" y="140" class="lbl k">M15 FVG</text>
+<line x1="30" x2="440" y1="360" y2="360" class="supl"/><text x="34" y="376" class="lbl g">M15 support (key level)</text>
+<rect x="245" y="299" width="85" height="25" class="mfvg"/><rect x="225" y="342" width="105" height="26" class="mfvg"/><text x="100" y="318" class="lbl k">M1 FVGs →</text>
+<line x1="30" x2="440" y1="330" y2="330" class="par"/><text x="36" y="346" class="lbl" fill="#b86e00">M1 parallel level</text>
+<path d="M30,205 L80,215 L130,228 L170,250 L210,290 L250,310 L285,305 L315,293 L345,288 L380,275" class="ma"/><text x="384" y="279" class="lbl" fill="#c2417a">MAs</text>
+<rect x="330" y="151" width="100" height="116" class="pos-rw"/><rect x="330" y="267" width="100" height="57" class="pos-rk"/><line x1="330" x2="430" y1="210" y2="210" class="pos-1r"/><line x1="330" x2="430" y1="267" y2="267" class="pos-en"/>
+<text x="426" y="166" class="pos-t tp e">2R sell</text><text x="426" y="205" class="pos-t tp e">1R sell</text><text x="426" y="318" class="pos-t sl e">SL</text>
+<path d="M30,210 L60,200 L90,222 L120,215 L150,232 L175,240 L195,300 L215,330 L230,406 L245,345 L258,240 L270,320 L282,370 L295,300 L310,325 L322,285 L330,267 L342,276 L352,240 L362,190 L372,151" class="price"/>
+<circle cx="330" cy="267" r="7" class="entry"/><text x="342" y="304" class="lbl k">Market entry</text><text x="322" y="250" class="lbl c m">EOC</text>
+<text x="230" y="424" class="lbl c r">Low + RSI oversold</text>
+<text x="20" y="456" class="lbl m">SL below the MAs and the M1 parallel level. 50% at 1R, 50% at 2R.</text></g></svg>
