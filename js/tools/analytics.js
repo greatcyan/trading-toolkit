@@ -47,7 +47,7 @@
     { group: "Context", id: "news", label: "News nearby", key: (t) => t.news, order: yesNo },
     { group: "Execution", id: "entryApproach", label: "Entry type", key: (t) => t.entryApproach },
     { group: "Execution", id: "signal", label: "Signal candle", key: (t) => t.signal },
-    { group: "Execution", id: "slBasis", label: "SL basis", key: (t) => t.slBasis },
+    { group: "Execution", id: "slBasis", label: "SL basis", key: (t) => J_().slBasisOf(t) },
     { group: "Execution", id: "fourS", label: "4S passed", key: (t) => (t.fourS === "Yes" ? "Passed" : t.fourS === "No" ? "Not passed" : ""), order: fixedOrder(["Passed", "Not passed", "(not set)"]) },
     { group: "Execution", id: "followedPlan", label: "Followed plan", key: (t) => t.followedPlan, order: yesNo },
     { group: "Execution", id: "entryType", label: "Entry pattern", key: (t) => t.entryType },
