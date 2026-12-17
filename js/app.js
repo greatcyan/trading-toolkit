@@ -35,13 +35,25 @@
     levelAction: { opts: ["Hold", "Break"] },
     entryApproach: { list: "approaches" },
     signal: { opts: ["Body close", "Engulfing", "Pivot", "Hammer"] },
-    slBasis: { opts: ["Below stacks", "Box edge", "Swing"] },
+    slBasis: {
+      opts: () => ["Below stacks", "Box edge", "Swing", ".382", BOOKS[state.book].micro + " MAs", BOOKS[state.book].macro + " MAs", "Parallel level"],
+      label: (v) => slLabel(v, (document.querySelector('input[name="direction"]:checked') || {}).value),
+    },
     followedPlan: { opts: ["Yes", "No"] },
     exitReason: { opts: ["TP", "SL", "BE", "Manual"] },
     hit1R: { opts: ["Yes", "No"] },
     emotion: { opts: ["1", "2", "3", "4", "5"] },
   };
   const MULTI_SEP = "; ";
+  /* SL basis values are stored direction-neutral (".382", "M1 MAs"...) so analytics groups longs and shorts together;
+     the label reads "Below" for longs and "Above" for shorts. "Below stacks" predates this and is kept as stored. */
+  const SL_SIDED = /^(\.382|M1 MAs|M5 MAs|M15 MAs|H1 MAs|Parallel level)$/i;
+  function slLabel(v, direction) {
+    if (!v) return "";
+    const side = direction === "Short" ? "Above" : direction === "Long" ? "Below" : "";
+    if (/^below stacks$/i.test(v)) return direction === "Short" ? "Above stacks" : v;
+    return side && SL_SIDED.test(v) ? side + " " + v.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : v;
+  }
   // Fields carried into the next trade by "Copy last trade" (prices, results and notes are not).
   const COPY_FIELDS = ["mode", "symbol", "setup", "session", "direction", "entryApproach", "entryType", "timeframe",
     "macroTrend", "microTrend", "news", "rangeState", "rangeSize", "stacks", "levelAction", "signal", "slBasis"];
@@ -523,7 +535,7 @@
       kv("Trend " + BOOKS[bookOf(t)].macro + " / " + BOOKS[bookOf(t)].micro, t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
       kv("Range", [t.rangeState, num(t.rangeSize) != null ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")) +
       kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("At the level", t.levelAction) + kv("News nearby", t.news) +
-      kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", t.slBasis) +
+      kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", slLabel(t.slBasis, t.direction)) +
       kv("Followed plan", t.followedPlan) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
       kv("Time in trade", fmtMinutes(minutesInTrade(t))) +
@@ -697,10 +709,11 @@
     document.querySelectorAll("#entry-form [data-pick]").forEach((el) => {
       const field = el.dataset.pick, cfg = PICKS[field];
       const cur = pickValues(field).map((x) => x.toLowerCase());
-      const opts = (cfg.opts || state.lists[cfg.list] || []).slice(0, 16);
+      const opts = ((typeof cfg.opts === "function" ? cfg.opts() : cfg.opts) || state.lists[cfg.list] || []).slice(0, 16);
+      const text = cfg.label || cfg.short || ((v) => v);
       el.innerHTML = opts.map((v) =>
         '<button type="button" class="chip-btn" data-v="' + esc(v) + '" aria-pressed="' + cur.includes(v.toLowerCase()) + '"' +
-        (cfg.short ? ' title="' + esc(v) + '"' : "") + ">" + esc(cfg.short ? cfg.short(v) : v) + "</button>").join("");
+        (cfg.short ? ' title="' + esc(v) + '"' : "") + ">" + esc(text(v)) + "</button>").join("");
     });
   }
 
