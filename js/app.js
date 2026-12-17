@@ -36,6 +36,7 @@
     entryApproach: { list: "approaches" },
     signal: { opts: ["Body close", "Engulfing", "Pivot", "Hammer"] },
     slBasis: {
+      multi: true,
       opts: () => ["Below stacks", "Box edge", "Swing", ".382", BOOKS[state.book].micro + " MAs", BOOKS[state.book].macro + " MAs", "Parallel level"],
       label: (v) => slLabel(v, (document.querySelector('input[name="direction"]:checked') || {}).value),
     },
@@ -48,6 +49,8 @@
   /* SL basis values are stored direction-neutral (".382", "M1 MAs"...) so analytics groups longs and shorts together;
      the label reads "Below" for longs and "Above" for shorts. "Below stacks" predates this and is kept as stored. */
   const SL_SIDED = /^(\.382|M1 MAs|M5 MAs|M15 MAs|H1 MAs|Parallel level)$/i;
+  const slBasisOf = (t) => String((t && t.slBasis) || "").split(";").map((x) => x.trim()).filter(Boolean);
+  const slBasisLabel = (t) => slBasisOf(t).map((v) => slLabel(v, t.direction)).join(", ");
   function slLabel(v, direction) {
     if (!v) return "";
     const side = direction === "Short" ? "Above" : direction === "Long" ? "Below" : "";
@@ -535,7 +538,7 @@
       kv("Trend " + BOOKS[bookOf(t)].macro + " / " + BOOKS[bookOf(t)].micro, t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
       kv("Range", [t.rangeState, num(t.rangeSize) != null ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")) +
       kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("At the level", t.levelAction) + kv("News nearby", t.news) +
-      kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", slLabel(t.slBasis, t.direction)) +
+      kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", slBasisLabel(t)) +
       kv("Followed plan", t.followedPlan) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
       kv("Time in trade", fmtMinutes(minutesInTrade(t))) +
@@ -1681,7 +1684,7 @@
     setBook,
     bookOf,
     timeframes: (book) => ({ macro: BOOKS[book || state.book].macro, micro: BOOKS[book || state.book].micro }),
-    rOf, tradeName, modeOf, stacksOf, stackCount, minutesInTrade, plannedRR, num,
+    rOf, tradeName, modeOf, stacksOf, slBasisOf, stackCount, minutesInTrade, plannedRR, num,
     playbookSetups: () => PLAYBOOK_SETUPS.slice(),
   };
 
