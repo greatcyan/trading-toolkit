@@ -115,6 +115,8 @@
       (v, t) => { t._tranchePlan = v; }],
     ["tranche exits", (t) => (window.Tranches ? Tranches.exitsToText(t.tranches) : ""),
       (v, t) => { t._trancheExits = v; }],
+    // What price did at the stacked level (added Dec 2026): Hold or Break. Missing or empty = not recorded.
+    ["level hold/break", (t) => t.levelAction, (v, t) => { t.levelAction = /^h/i.test(v) ? "Hold" : /^b/i.test(v) ? "Break" : ""; }],
   ];
 
   function journalToCSV(trades, ctx) {

@@ -43,6 +43,7 @@
     { group: "Context", id: "rangeState", label: "Range state", key: (t) => t.rangeState },
     { group: "Context", id: "stackCount", label: "Stack count", key: (t) => (J_().stackCount(t) ? STACK_BUCKETS[Math.min(4, J_().stackCount(t))] : ""), order: fixedOrder(STACK_BUCKETS) },
     { group: "Context", id: "stacks", label: "Stack present", key: (t) => J_().stacksOf(t) },
+    { group: "Context", id: "levelAction", label: "At the level (Hold/Break)", key: (t) => t.levelAction, order: fixedOrder(["Hold", "Break"]) },
     { group: "Context", id: "news", label: "News nearby", key: (t) => t.news, order: yesNo },
     { group: "Execution", id: "entryApproach", label: "Entry type", key: (t) => t.entryApproach },
     { group: "Execution", id: "signal", label: "Signal candle", key: (t) => t.signal },

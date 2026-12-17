@@ -9,7 +9,7 @@
     ["Mode", "mode"], ["Session", "session"], ["Setup", "setup"], ["Direction", "direction"],
     ["Entry time", "entryTime"], ["Exit time", "exitTime"], ["Trend", (t) => (t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "")],
     ["Range", (t) => [t.rangeState, t.rangeSize != null && t.rangeSize !== "" ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")],
-    ["Stacks", (t) => (Array.isArray(t.stacks) && t.stacks.length ? t.stacks.join(", ") : "")], ["News nearby", "news"],
+    ["Stacks", (t) => (Array.isArray(t.stacks) && t.stacks.length ? t.stacks.join(", ") : "")], ["At the level", "levelAction"], ["News nearby", "news"],
     ["Entry approach", "entryApproach"], ["Entry type", "entryType"], ["Signal candle", "signal"], ["SL basis", "slBasis"],
     ["Entry", "entryPrice"], ["Stop loss", "stopPrice"], ["Take profit", "targetPrice"], ["Exit price", "exitPrice"],
     ["How it ended", "exitReason"], ["Tranches", (t) => (window.Tranches && Tranches.used(t) ? Tranches.describe(t.tranches) : "")], ["Result log", "result"], ["Hit 1R first", "hit1R"],
