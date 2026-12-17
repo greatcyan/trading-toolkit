@@ -134,15 +134,38 @@
               "Wait for price to break back through the FVG (inversion), then enter on the test of that zone.",
               "Entry is still inside the range, so the first 1R should sit within the box top area.",
               "Target 2R on the overshoot or a successful breakout of the range.",
+              "FVG rule: a valid FVG needs a gap between the wicks of candle 1 and candle 3 around the displacement candle. If those wicks overlap, it is NOT an FVG: treat it as an OTE pullback.",
+              "Mark it: fib from the swing high (1) to the swing low (0) of the displacement leg. The inversion zone is 0.618 to 0.786 where it overlaps the FVG. Mark the midpoint (0.5) too.",
+              "When price comes back into the zone, read the reaction first: weak, neutral or strong (see the outcomes diagram). Only the strong outcome is an inversion.",
+              "Strong (inversion, long): price closes through the FVG and runs to the equal highs at 1. Buy the pullback that holds the FVG as support, shallow at 0.786 or deep at 0.618, with a trigger. SL below 0.618 and the stacks. 1R at the equal highs, 2R on the break above them.",
+              "Weak (FVG holds, short): price taps 0.618 to 0.786 and rejects with a trigger. Short the rejection, SL above 0.786 / the FVG top. 1R at the midpoint, 2R toward the 0 support.",
+              "Neutral (stalls in the zone): price chops inside the FVG making lower highs under the range resistance. No inversion trade; treat it as a range and wait for a close out of the zone either way.",
             ],
             notes: [
               "FVG (fair value gap): the imbalance left behind when price moves fast in one direction.",
               "Inversion: price later breaks back through the FVG, so the gap flips role (resistance becomes support, or the reverse).",
               "Test: the pullback into the inverted FVG that holds from the other side. That is the entry area.",
               "Sample chart: SL below the 0.382 so that 1R lands near the box top (my reading of the slide).",
+              "A close through the zone matters more than a wick: a wick through that closes back inside is still weak or neutral.",
+              "Equal highs at 1 are liquidity: in the strong outcome price usually raids them before or after the pullback.",
             ],
             reminders: [
               "No strong confluence in the inversion zone: wait for an OR transition or a raid high into a range trade.",
+              "Overlapping wicks (candle 1 and 3) = OTE pullback, not an FVG.",
+              "No close through the FVG = no inversion long.",
+              "Price chopping inside the zone = no trade until it closes out.",
+              "No trigger at the zone = no entry.",
+            ],
+            examples: [
+              {
+                title: "Three outcomes when price returns to the FVG (long side, mirror for shorts)",
+                chart: "img/setups/ir-fvg-inversion-outcomes.svg",
+                points: [
+                  "Weak: price taps 0.618 to 0.786 and rejects. The FVG holds as resistance. Short the rejection; targets the midpoint, then back toward 0.",
+                  "Neutral: price stalls inside the FVG with lower highs under the range resistance. No trade; wait for a close out of the zone.",
+                  "Strong: price closes through the FVG to the equal highs at 1, pulls back into the FVG (0.786 or 0.618) and continues up. That pullback is the inversion entry.",
+                ],
+              },
             ],
           },
           {
