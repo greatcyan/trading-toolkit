@@ -8,6 +8,7 @@
   const PLAYBOOK_SETUPS = ((ITJ.setups && ITJ.setups.groups) || [])
     .reduce((a, g) => a.concat((g.setups || []).map((x) => x.journalName).filter(Boolean)), []);
   const MISTAKE_TAGS = ["No mistake", "Early entry", "Late entry", "Moved SL", "No signal", "FOMO", "Cut winner", "Revenge trade"];
+  const PIVOT_LEVELS = ["R1", "R2", "R3", "S1", "S2", "S3"];
   const DEFAULT_LISTS = {
     symbols: ["US100", "US30", "US500", "GER40", "HK50"],
     cryptoSymbols: ["BTC", "ETH", "CVX", "NES", "PIEVERSE", "MMT", "NIGHT", "DGAI", "INIT", "ROBO"],
@@ -16,9 +17,9 @@
     types: ["Level Re-break Entry", "Swing Confirmation"],
     sessions: ["Asia", "EU Open", "US Open"],
     tags: MISTAKE_TAGS.slice(),
-    stacks: ["Key level", "Minor level", "Pivot", "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
+    stacks: ["Key level", "Minor level", "Pivot", ...PIVOT_LEVELS, "Prior raid", "PA structure", "MA", "Fib", "Psych level"],
   };
-  const LISTS_VERSION = 2;
+  const LISTS_VERSION = 3;
 
   /* Quick-pick chip groups in the trade form. Each writes to the input #e-<field>.
      opts: fixed values, or list: a key of state.lists. multi: several values joined with "; ". */
@@ -31,6 +32,7 @@
     news: { opts: ["Yes", "No"] },
     rangeState: { opts: ["IR", "OR"] },
     stacks: { list: "stacks", multi: true },
+    levelAction: { opts: ["Hold", "Break"] },
     entryApproach: { list: "approaches" },
     signal: { opts: ["Body close", "Engulfing", "Pivot", "Hammer"] },
     slBasis: { opts: ["Below stacks", "Box edge", "Swing"] },
@@ -42,7 +44,7 @@
   const MULTI_SEP = "; ";
   // Fields carried into the next trade by "Copy last trade" (prices, results and notes are not).
   const COPY_FIELDS = ["mode", "symbol", "setup", "session", "direction", "entryApproach", "entryType", "timeframe",
-    "macroTrend", "microTrend", "news", "rangeState", "rangeSize", "stacks", "signal", "slBasis"];
+    "macroTrend", "microTrend", "news", "rangeState", "rangeSize", "stacks", "levelAction", "signal", "slBasis"];
   // Fields kept by "Save & add another" and, for backtests, by every new trade.
   const STICKY_FIELDS = ["mode", "symbol", "setup", "session", "entryApproach", "timeframe"];
   const PAGE = 150;
@@ -179,15 +181,23 @@
       state.all = await Store.allTrades();
       const lists = await Store.getMeta("lists", null);
       if (lists) state.lists = Object.assign({}, DEFAULT_LISTS, lists);
-      if (lists && (await Store.getMeta("listsVersion", 1)) < LISTS_VERSION) {
-        // One-time update for backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
-        const add = (key, vals) => vals.slice().reverse().forEach((v) => {
-          if (!state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase())) state.lists[key].unshift(v);
-        });
-        add("setups", DEFAULT_LISTS.setups);
-        add("tags", MISTAKE_TAGS);
-        add("approaches", DEFAULT_LISTS.approaches);
-        state.lists.approaches = state.lists.approaches.filter((v) => !/^(aggressive|conservative)$/i.test(v));
+      const listsVersion = await Store.getMeta("listsVersion", 1);
+      if (lists && listsVersion < LISTS_VERSION) {
+        const has = (key, v) => state.lists[key].some((x) => x.toLowerCase() === v.toLowerCase());
+        if (listsVersion < 2) {
+          // Backtesting: add the 7 playbook setups and mistake tags, drop banned entry types.
+          const add = (key, vals) => vals.slice().reverse().forEach((v) => { if (!has(key, v)) state.lists[key].unshift(v); });
+          add("setups", DEFAULT_LISTS.setups);
+          add("tags", MISTAKE_TAGS);
+          add("approaches", DEFAULT_LISTS.approaches);
+          state.lists.approaches = state.lists.approaches.filter((v) => !/^(aggressive|conservative)$/i.test(v));
+        }
+        if (listsVersion < 3) {
+          // Pivot point levels as stacks, placed right after "Pivot" (or at the end if it was removed).
+          const missing = PIVOT_LEVELS.filter((v) => !has("stacks", v));
+          const at = state.lists.stacks.findIndex((x) => x.toLowerCase() === "pivot");
+          state.lists.stacks.splice(at < 0 ? state.lists.stacks.length : at + 1, 0, ...missing);
+        }
         await Store.setMeta("lists", state.lists);
       }
       await Store.setMeta("listsVersion", LISTS_VERSION);
@@ -260,7 +270,7 @@
       if (to && (t.date || "") > to) return false;
       if (withCharts && !(t.charts && t.charts.length)) return false;
       if (q) {
-        const hay = [tradeName(t), t.setup, t.result, t.takeaways, t.notes, t.entryApproach, t.entryType, t.session, t.mode, t.signal, t.slBasis, t.exitReason, stacksOf(t).join(" "), (t.tags || []).join(" ")].join(" ").toLowerCase();
+        const hay = [tradeName(t), t.setup, t.result, t.takeaways, t.notes, t.entryApproach, t.entryType, t.session, t.mode, t.signal, t.slBasis, t.levelAction, t.exitReason, stacksOf(t).join(" "), (t.tags || []).join(" ")].join(" ").toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -512,7 +522,7 @@
       kv("Mode", t.mode) + kv("Setup", t.setup) +
       kv("Trend " + BOOKS[bookOf(t)].macro + " / " + BOOKS[bookOf(t)].micro, t.macroTrend || t.microTrend ? (t.macroTrend || "–") + " / " + (t.microTrend || "–") : "") +
       kv("Range", [t.rangeState, num(t.rangeSize) != null ? t.rangeSize + " pts" : ""].filter(Boolean).join(" · ")) +
-      kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("News nearby", t.news) +
+      kv("Stacks", stackCount(t) ? stackCount(t) + ": " + stacksOf(t).join(", ") : "") + kv("At the level", t.levelAction) + kv("News nearby", t.news) +
       kv("Entry type", t.entryApproach) + kv("Entry pattern", t.entryType) + kv("Signal candle", t.signal) + kv("SL basis", t.slBasis) +
       kv("Followed plan", t.followedPlan) +
       kv("Timeframe", t.timeframe) + kv("Entry time", t.entryTime) + kv("Exit time", t.exitTime) +
@@ -617,7 +627,7 @@
   }
 
   const TEXT_FIELDS = ["setup", "entryApproach", "entryType", "session", "timeframe", "entryTime", "exitTime", "result", "takeaways", "notes",
-    "mode", "macroTrend", "microTrend", "news", "rangeState", "signal", "slBasis", "followedPlan", "exitReason", "hit1R", "emotion"];
+    "mode", "macroTrend", "microTrend", "news", "rangeState", "levelAction", "signal", "slBasis", "followedPlan", "exitReason", "hit1R", "emotion"];
   const NUM_FIELDS = ["entryPrice", "stopPrice", "targetPrice", "exitPrice", "size", "r", "pnl", "rangeSize", "mfeR", "maeR"];
 
   function fillEditorFields(t) {
@@ -1063,7 +1073,7 @@
     "take profit": "targetPrice", "target": "targetPrice", "exit": "exitPrice", "exit price": "exitPrice", "size": "size", "lots": "size",
     "pnl": "pnl", "p&l": "pnl", "grade": "grade", "execution grade": "grade", "4s passed": "fourS", "4s": "fourS", "tags": "tags", "mistakes / tags": "tags", "mistakes": "tags",
     "mode": "mode", "macro trend": "macroTrend", "macro trend (m15)": "macroTrend", "micro trend": "microTrend", "micro trend (m1)": "microTrend",
-    "range state": "rangeState", "range size": "rangeSize", "range size (pts)": "rangeSize", "stacks": "stacks", "news nearby": "news", "news": "news",
+    "range state": "rangeState", "range size": "rangeSize", "range size (pts)": "rangeSize", "stacks": "stacks", "level hold/break": "levelAction", "hold/break": "levelAction", "news nearby": "news", "news": "news",
     "signal candle": "signal", "signal": "signal", "sl basis": "slBasis", "followed plan": "followedPlan", "exit reason": "exitReason",
     "mfe r": "mfeR", "mfe": "mfeR", "mae r": "maeR", "mae": "maeR", "hit 1r first": "hit1R", "emotion": "emotion",
   };
@@ -1125,7 +1135,7 @@
       if (!t.symbol || !t.date) { skipped++; return; }
       t.tradeNo = t.tradeNo || 1;
       ["setup", "result", "takeaways", "notes", "entryApproach", "entryType", "session", "timeframe", "grade",
-        "macroTrend", "microTrend", "rangeState", "signal", "slBasis", "exitReason", "emotion"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
+        "macroTrend", "microTrend", "rangeState", "levelAction", "signal", "slBasis", "exitReason", "emotion"].forEach((k) => { if (raw[k] != null) t[k] = raw[k]; });
       if (raw.mode != null) t.mode = /^b/i.test(raw.mode) ? "Backtest" : /^d/i.test(raw.mode) ? "Demo" : /^l/i.test(raw.mode) ? "Live" : "";
       ["news", "followedPlan", "hit1R"].forEach((k) => { if (raw[k] != null) t[k] = normFourS(raw[k]); });
       if (raw.stacks != null) { t.stacks = raw.stacks.split(/[,;]/).map((s) => s.trim()).filter(Boolean); t.stackCount = t.stacks.length; }
