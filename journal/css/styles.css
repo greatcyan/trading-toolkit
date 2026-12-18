@@ -586,3 +586,8 @@ dialog.form-sheet { width: min(1200px, calc(100vw - 32px)); }
 #tr-summary .win { color: var(--win); } #tr-summary .loss { color: var(--loss); }
 .r-input[readonly] { background: transparent; border-style: dashed; }
 #r-chips.is-locked .chip-btn { opacity: 0.45; }
+
+/* Settings → Save your journal: destination picker */
+.sk-seg { display: inline-flex; flex-wrap: wrap; margin: 2px 0 4px; }
+.sk-panel { margin-top: 12px; }
+.sk-panel > p:first-child { margin-top: 0; }

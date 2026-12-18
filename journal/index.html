@@ -65,7 +65,7 @@
       </li>
       <li id="gs-2">
         <span class="gs-num">2</span>
-        <div><b>Save to GitHub</b> <span class="pill">optional</span><p>Every trade is added to a CSV in your private repo, with its chart images.</p></div>
+        <div><b>Save a copy</b> <span class="pill">optional</span><p>Every trade is added to a CSV with its chart images, in Google Drive, a folder on your computer or a private GitHub repo.</p></div>
         <button class="btn ghost small" type="button" data-action="github">Set up</button>
       </li>
       <li id="gs-3">
@@ -406,37 +406,77 @@
     </details>
 
     <details class="set" id="set-github" open>
-      <summary><span class="set-title">Save to GitHub as CSV</span><span class="pill" id="set-github-state">Not connected</span></summary>
+      <summary><span class="set-title">Save your journal</span><span class="pill" id="set-github-state">Not connected</span></summary>
       <div class="set-body">
-        <p>Each trade you save is added to <span class="mono">data/journal.csv</span> in your private repo, and its chart images go in <span class="mono">data/charts/</span>. Editing a trade updates its row.</p>
-        <ol class="setup-steps">
-          <li><b>Create a private repo</b> called <span class="mono">trading-journal-data</span>. <a href="https://github.com/new" target="_blank" rel="noopener">Open github.com/new ↗</a></li>
-          <li><b>Create a token</b>: choose <i>Only select repositories</i> → your data repo, then set <i>Contents</i> to <i>Read and write</i>. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create token ↗</a></li>
-          <li><b>Fill in below</b> and click <b>Connect</b>.</li>
-        </ol>
-        <div class="grid g2">
-          <label>GitHub username<input id="s-owner" autocomplete="off" placeholder="your-username"></label>
-          <label>Private repo name<input id="s-repo" autocomplete="off" placeholder="trading-journal-data"></label>
-        </div>
-        <label>Token<input id="s-token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
-        <div class="row">
-          <button class="btn primary" type="button" id="btn-sync-save">Connect</button>
-          <span class="small" id="sync-status"></span>
-        </div>
-        <details class="sub">
-          <summary>Advanced</summary>
-          <div class="set-body">
-            <label class="check"><input type="checkbox" id="s-auto" checked> Save each trade to GitHub when I click Save trade</label>
-            <label class="check"><input type="checkbox" id="s-public"> Allow a public repo (anyone could read your trades)</label>
-            <label>Branch <span class="hint">leave blank for the default</span><input id="s-branch" autocomplete="off" placeholder="main"></label>
-            <div class="row">
-              <button class="btn ghost" type="button" id="btn-push">Upload all trades</button>
-              <button class="btn ghost" type="button" id="btn-pull">Download from GitHub</button>
-              <button class="btn ghost danger" type="button" id="btn-sync-forget">Disconnect (forget token)</button>
-            </div>
-            <p class="muted small">Use <b>Download from GitHub</b> on a new device or browser. <b>Upload all trades</b> resends everything if a save failed.</p>
+        <p>Your trades are always kept in this browser. You can also save each trade as a row in a CSV file, with its chart images, somewhere you own. Pick one:</p>
+        <span class="seg sk-seg" role="radiogroup" aria-label="Where to save">
+          <input type="radio" name="syncKind" id="sk-drive" value="drive"><label for="sk-drive">Google Drive</label>
+          <input type="radio" name="syncKind" id="sk-local" value="local"><label for="sk-local">Folder on this computer</label>
+          <input type="radio" name="syncKind" id="sk-github" value="github"><label for="sk-github">GitHub repo</label>
+        </span>
+
+        <div class="sk-panel" id="sk-panel-drive" hidden>
+          <p>Saves to a <b>Trading Journal</b> folder in your Google Drive: <span class="mono">journal.csv</span> and a <span class="mono">charts</span> folder. The app can only see the files it creates, not the rest of your Drive.</p>
+          <p class="muted small" id="drive-off" hidden>Google Drive saving isn't switched on for this site yet. Use a folder on your computer or a GitHub repo for now.</p>
+          <div class="row" id="drive-connect-row">
+            <button class="btn primary" type="button" id="btn-drive-connect">Connect Google Drive</button>
           </div>
-        </details>
+          <div class="row" id="drive-actions" hidden>
+            <button class="btn ghost" type="button" id="btn-drive-push">Upload all trades</button>
+            <button class="btn ghost" type="button" id="btn-drive-pull">Download from Drive</button>
+            <button class="btn ghost danger" type="button" id="btn-drive-forget">Disconnect</button>
+          </div>
+          <p class="small" id="drive-status"></p>
+          <p class="muted small">Use <b>Download from Drive</b> on a new device or browser after connecting the same Google account.</p>
+        </div>
+
+        <div class="sk-panel" id="sk-panel-local" hidden>
+          <p>Choose a folder and each trade is written to <span class="mono">journal.csv</span> there, with chart images in <span class="mono">charts</span>. Tip: pick a folder inside your Google Drive, OneDrive or Dropbox folder and it backs up to the cloud too.</p>
+          <p class="muted small" id="local-off" hidden>This browser can't save to a folder. It works in Chrome or Edge on a computer. Here, use <b>Backup &amp; export → Download backup</b> to save a file, and <b>Restore backup</b> to load it again.</p>
+          <div class="row" id="local-connect-row">
+            <button class="btn primary" type="button" id="btn-local-pick">Choose folder</button>
+          </div>
+          <div class="row" id="local-actions" hidden>
+            <button class="btn ghost" type="button" id="btn-local-push">Upload all trades</button>
+            <button class="btn ghost" type="button" id="btn-local-pull">Load from folder</button>
+            <button class="btn ghost" type="button" id="btn-local-change">Change folder</button>
+            <button class="btn ghost danger" type="button" id="btn-local-forget">Disconnect</button>
+          </div>
+          <p class="small" id="local-status"></p>
+          <p class="muted small">The browser may ask again for permission to the folder after a restart. Choose <i>Allow on every visit</i> if it offers it.</p>
+        </div>
+
+        <div class="sk-panel" id="sk-panel-github" hidden>
+          <p>Each trade you save is added to <span class="mono">data/journal.csv</span> in your private repo, and its chart images go in <span class="mono">data/charts/</span>. Editing a trade updates its row.</p>
+          <ol class="setup-steps">
+            <li><b>Create a private repo</b> called <span class="mono">trading-journal-data</span>. <a href="https://github.com/new" target="_blank" rel="noopener">Open github.com/new ↗</a></li>
+            <li><b>Create a token</b>: choose <i>Only select repositories</i> → your data repo, then set <i>Contents</i> to <i>Read and write</i>. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Create token ↗</a></li>
+            <li><b>Fill in below</b> and click <b>Connect</b>.</li>
+          </ol>
+          <div class="grid g2">
+            <label>GitHub username<input id="s-owner" autocomplete="off" placeholder="your-username"></label>
+            <label>Private repo name<input id="s-repo" autocomplete="off" placeholder="trading-journal-data"></label>
+          </div>
+          <label>Token<input id="s-token" type="password" autocomplete="off" placeholder="github_pat_…"></label>
+          <div class="row">
+            <button class="btn primary" type="button" id="btn-sync-save">Connect</button>
+            <span class="small" id="sync-status"></span>
+          </div>
+          <details class="sub">
+            <summary>Advanced</summary>
+            <div class="set-body">
+              <label class="check"><input type="checkbox" id="s-auto" checked> Save each trade to GitHub when I click Save trade</label>
+              <label class="check"><input type="checkbox" id="s-public"> Allow a public repo (anyone could read your trades)</label>
+              <label>Branch <span class="hint">leave blank for the default</span><input id="s-branch" autocomplete="off" placeholder="main"></label>
+              <div class="row">
+                <button class="btn ghost" type="button" id="btn-push">Upload all trades</button>
+                <button class="btn ghost" type="button" id="btn-pull">Download from GitHub</button>
+                <button class="btn ghost danger" type="button" id="btn-sync-forget">Disconnect (forget token)</button>
+              </div>
+              <p class="muted small">Use <b>Download from GitHub</b> on a new device or browser. <b>Upload all trades</b> resends everything if a save failed.</p>
+            </div>
+          </details>
+        </div>
       </div>
     </details>
 
@@ -533,6 +573,8 @@
 <script src="js/csv.js"></script>
 <script src="js/store.js"></script>
 <script src="js/sync.js"></script>
+<script src="js/config.js"></script>
+<script src="js/file-sync.js"></script>
 <script src="js/core.js"></script>
 <script src="js/app.js"></script>
 <script src="js/review-export.js"></script>

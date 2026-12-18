@@ -473,9 +473,9 @@
   }
 
   /* ---------- Getting-started guide & GitHub status ---------- */
-  const ui = { guideHidden: false, guidePinned: false, reviewed: false, syncCfg: null, pending: 0 };
+  const ui = { guideHidden: false, guidePinned: false, reviewed: false, syncCfg: null, pending: 0, dest: { kind: null, on: false } };
   function renderGuide() {
-    const s1 = state.trades.length > 0, s2 = Sync.isConfigured(ui.syncCfg), s3 = ui.reviewed;
+    const s1 = state.trades.length > 0, s2 = ui.dest.on, s3 = ui.reviewed;
     $("gs-1").classList.toggle("done", s1);
     $("gs-2").classList.toggle("done", s2);
     $("gs-3").classList.toggle("done", s3);
@@ -486,15 +486,16 @@
     try {
       ui.syncCfg = await Store.getMeta("sync", null);
       ui.pending = (await Store.getMeta("syncPending", [])).length;
+      ui.dest = await activeDest();
     } catch (e) { /* storage blocked */ }
-    const pill = $("sync-pill");
-    const on = Sync.isConfigured(ui.syncCfg) && ui.syncCfg.autoSync !== false;
+    const pill = $("sync-pill"), d = ui.dest, on = d.on;
+    const where = DEST_NAMES[d.kind] || "";
     pill.classList.toggle("on", on && !ui.pending);
     pill.classList.toggle("warn", ui.pending > 0);
-    $("sync-text").textContent = ui.pending ? ui.pending + " not saved to GitHub" : on ? "Saving to GitHub" : "GitHub: not connected";
-    pill.title = ui.pending ? "Some trades failed to save to GitHub. Click, then Advanced → Upload all trades."
-      : on ? "Trades are saved to " + ui.syncCfg.owner + "/" + ui.syncCfg.repo + "/" + Sync.csvPath(state.book) : "Click to save your trades to a private GitHub repo";
-    $("set-github-state").textContent = on ? "Connected" : "Not connected";
+    $("sync-text").textContent = ui.pending ? ui.pending + " not saved to " + where : on ? "Saving to " + where : "Not saved outside this browser";
+    pill.title = ui.pending ? "Some trades weren't saved to " + where + ". Click, then Upload all trades."
+      : on ? "Trades are saved to " + d.label : "Click to save a copy to Google Drive, a folder or a private GitHub repo";
+    $("set-github-state").textContent = on ? where.charAt(0).toUpperCase() + where.slice(1) : "Not connected";
     $("set-github-state").classList.toggle("ok", on);
     renderGuide();
   }
@@ -1247,6 +1248,99 @@
     $("storage-usage").textContent = parts.join(" · ");
   }
 
+  /* Settings → Save your journal: show the panel for one destination. */
+  async function renderDestPanels(selectKind) {
+    const d = await activeDest();
+    const kind = selectKind || d.kind || (FileSync.driveSupported() ? "drive" : FileSync.localSupported() ? "local" : "github");
+    document.querySelectorAll('input[name="syncKind"]').forEach((el) => { el.checked = el.value === kind; });
+    ["drive", "local", "github"].forEach((k) => { $("sk-panel-" + k).hidden = k !== kind; });
+    const driveOk = FileSync.driveSupported(), driveOn = d.kind === "drive" && d.on;
+    $("drive-off").hidden = driveOk;
+    $("drive-connect-row").hidden = !driveOk || driveOn;
+    $("drive-actions").hidden = !driveOn;
+    const localOk = FileSync.localSupported(), localOn = d.kind === "local" && d.on;
+    $("local-off").hidden = localOk;
+    $("local-connect-row").hidden = !localOk || localOn;
+    $("local-actions").hidden = !localOn;
+    if (kind === "drive") FileSync.drivePreload();
+    const other = d.on && d.kind !== kind ? "You're saving to " + DEST_NAMES[d.kind] + " now. Connecting here switches to this instead." : "";
+    const line = (id, on) => { const el = $(id); el.className = "small" + (on ? " ok" : ""); el.textContent = on ? "Saving to " + d.label + "." : other; };
+    line("drive-status", driveOn);
+    line("local-status", localOn);
+    if (kind === "github" && other && !$("sync-status").textContent) { $("sync-status").className = "small"; $("sync-status").textContent = other; }
+  }
+  /** Run a Drive or folder action with its buttons disabled and progress in its status line. */
+  async function withDest(statusId, btnIds, fn) {
+    const st = (m, c) => { const el = $(statusId); el.textContent = m; el.className = "small " + (c || ""); };
+    btnIds.forEach((id) => { $(id).disabled = true; });
+    try { await fn(st); } catch (e) { if (e && e.name === "AbortError") st(""); else { console.error(e); st(e.message || String(e), "err"); } }
+    finally { btnIds.forEach((id) => { $(id).disabled = false; }); }
+  }
+  async function destOf(kind) {
+    const d = await activeDest();
+    if (d.kind !== kind || !d.on) throw new Error(kind === "drive" ? "Connect Google Drive first." : "Choose a folder first.");
+    return d;
+  }
+  async function useDest(kind, values) {
+    for (const [k, v] of Object.entries(values || {})) await Store.setMeta(k, v);
+    await Store.setMeta("syncKind", kind);
+    providerCache = { key: null, p: null };
+    await refreshSyncUI();
+  }
+  function bindDestinations() {
+    document.querySelectorAll('input[name="syncKind"]').forEach((el) => el.addEventListener("change", () => { $("sync-status").textContent = ""; renderDestPanels(el.value); }));
+    const DRIVE_BTNS = ["btn-drive-connect", "btn-drive-push", "btn-drive-pull", "btn-drive-forget"];
+    const LOCAL_BTNS = ["btn-local-pick", "btn-local-push", "btn-local-pull", "btn-local-change", "btn-local-forget"];
+    const pushAll = (kind, statusId, btns) => withDest(statusId, btns, async (st) => {
+      const r = await FileSync.pushAll(providerFor(await destOf(kind)), state.all, (id) => Store.getChart(id), (m) => st(m));
+      await setPending(new Set());
+      st("Done: " + r.added + " added, " + r.updated + " updated, " + r.uploaded + " charts saved. " + FileSync.CSV_NAME + " now has " + r.total + " trades.", "ok");
+    });
+    const pull = (kind, statusId, btns) => withDest(statusId, btns, async (st) => {
+      const r = await FileSync.pull(providerFor(await destOf(kind)), (id) => Store.hasChart(id), (rec) => Store.putChart(rec), (m) => st(m));
+      const res = await mergeTrades(r.trades);
+      afterBulk();
+      st("Loaded: " + res.added + " new, " + res.updated + " updated, " + r.downloaded + " charts.", "ok");
+    });
+
+    $("btn-drive-connect").addEventListener("click", () => withDest("drive-status", DRIVE_BTNS, async (st) => {
+      st("Waiting for Google sign-in…");
+      const cfg = Object.assign({}, await Store.getMeta("drive", null));
+      await FileSync.driveProvider(cfg).connect();
+      await useDest("drive", { drive: cfg });
+      await renderDestPanels("drive");
+      st("Connected to Google Drive" + (cfg.email ? " (" + cfg.email + ")" : "") + ". New and edited trades are saved to " + cfg.folderName + " › " + FileSync.CSV_NAME +
+        ". Click Upload all trades to add the trades already in this browser.", "ok");
+    }));
+    $("btn-drive-push").addEventListener("click", () => pushAll("drive", "drive-status", DRIVE_BTNS));
+    $("btn-drive-pull").addEventListener("click", () => pull("drive", "drive-status", DRIVE_BTNS));
+    $("btn-drive-forget").addEventListener("click", async () => {
+      FileSync.driveSignOut();
+      await Store.setMeta("syncKind", null);
+      await refreshSyncUI();
+      await renderDestPanels("drive");
+      $("drive-status").textContent = "Disconnected. Your files stay in Google Drive.";
+    });
+
+    const pickFolder = () => withDest("local-status", LOCAL_BTNS, async (st) => {
+      const dir = await window.showDirectoryPicker({ id: "trading-journal", mode: "readwrite" });
+      await useDest("local", { localDir: dir });
+      await renderDestPanels("local");
+      st("Saving to the folder " + dir.name + ". Click Upload all trades to add the trades already in this browser.", "ok");
+    });
+    $("btn-local-pick").addEventListener("click", pickFolder);
+    $("btn-local-change").addEventListener("click", pickFolder);
+    $("btn-local-push").addEventListener("click", () => pushAll("local", "local-status", LOCAL_BTNS));
+    $("btn-local-pull").addEventListener("click", () => pull("local", "local-status", LOCAL_BTNS));
+    $("btn-local-forget").addEventListener("click", async () => {
+      await Store.deleteMeta("localDir");
+      await Store.setMeta("syncKind", null);
+      await refreshSyncUI();
+      await renderDestPanels("local");
+      $("local-status").textContent = "Disconnected. The files in the folder are kept.";
+    });
+  }
+
   async function loadSyncForm() {
     const cfg = await Store.getMeta("sync", {});
     $("s-owner").value = cfg.owner || "";
@@ -1268,22 +1362,63 @@
     refreshSyncUI();
   }
 
-  /** After a local save or delete, write the change to GitHub when auto-save is on. */
+  /* ---------- Where the journal is saved: GitHub, Google Drive or a folder on this computer ---------- */
+  const DEST_NAMES = { github: "GitHub", drive: "Google Drive", local: "folder" };
+  let providerCache = { key: null, p: null };
+  /** The destination in use. kind comes from Settings; on is true when trades are saved there automatically. */
+  async function activeDest() {
+    const gh = await Store.getMeta("sync", null);
+    let kind = await Store.getMeta("syncKind", null);
+    if (!kind && Sync.isConfigured(gh)) kind = "github";
+    if (kind === "github") {
+      const on = Sync.isConfigured(gh) && gh.autoSync !== false;
+      return { kind, on, cfg: gh, label: on ? gh.owner + "/" + gh.repo + "/" + Sync.csvPath("indices") : "" };
+    }
+    if (kind === "drive") {
+      const cfg = await Store.getMeta("drive", null);
+      const on = !!(FileSync.driveSupported() && cfg && cfg.folderId);
+      return { kind, on, cfg, label: on ? "Google Drive › " + cfg.folderName + " › " + FileSync.CSV_NAME + (cfg.email ? " (" + cfg.email + ")" : "") : "" };
+    }
+    if (kind === "local") {
+      const dir = await Store.getMeta("localDir", null);
+      const on = !!(dir && FileSync.localSupported());
+      return { kind, on, dir, label: on ? "the folder " + dir.name + " › " + FileSync.CSV_NAME : "" };
+    }
+    return { kind: null, on: false, label: "" };
+  }
+  /** A file provider for Drive or a local folder (kept between calls so Drive file ids stay cached). */
+  function providerFor(d) {
+    const key = d.kind === "drive" ? "drive:" + d.cfg.folderId : d.kind === "local" ? d.dir : null;
+    if (providerCache.key !== key) providerCache = { key, p: d.kind === "drive" ? FileSync.driveProvider(d.cfg) : FileSync.localProvider(d.dir) };
+    return providerCache.p;
+  }
+
+  /** After a local save or delete, write the change to the chosen destination. */
   async function autoSync(trade, deleted) {
-    const cfg = await Store.getMeta("sync", null);
-    if (!Sync.isConfigured(cfg) || cfg.autoSync === false) return;
+    const d = await activeDest();
+    if (!d.on) return;
+    const where = DEST_NAMES[d.kind];
     const pending = await pendingIds();
     try {
-      if (deleted) await Sync.deleteTrade(cfg, trade);
-      else {
-        const r = await Sync.saveTrade(cfg, trade, (id) => Store.getChart(id));
-        toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + cfg.repo + "/" + Sync.csvPath(bookOf(trade)));
+      if (d.kind === "github") {
+        if (deleted) await Sync.deleteTrade(d.cfg, trade);
+        else {
+          const r = await Sync.saveTrade(d.cfg, trade, (id) => Store.getChart(id));
+          toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + d.cfg.repo + "/" + Sync.csvPath(bookOf(trade)));
+        }
+      } else {
+        const p = providerFor(d);
+        if (deleted) await FileSync.deleteTrade(p, trade);
+        else {
+          const r = await FileSync.saveTrade(p, trade, (id) => Store.getChart(id));
+          toast((r.isNew ? "Added " : "Updated ") + tradeName(trade) + " in " + (d.kind === "drive" ? "Google Drive" : d.dir.name + "/" + FileSync.CSV_NAME));
+        }
       }
       pending.delete(trade.id);
     } catch (e) {
       console.error(e);
       if (!deleted) pending.add(trade.id);
-      toast("Saved in this browser, but GitHub failed: " + (e.message || e) + ". Use Upload all trades to retry.", 7000);
+      toast("Saved in this browser, but " + where + " failed: " + (e.message || e) + " Use Upload all trades to retry.", 7000);
     }
     await setPending(pending);
   }
@@ -1373,7 +1508,7 @@
   function bind() {
     $("btn-new").addEventListener("click", () => openEditor(null));
     const openSettings = async (github) => {
-      fillListEditors(); fillPlanEditor(); updateUsage(); await loadSyncForm(); syncStatus("");
+      fillListEditors(); fillPlanEditor(); updateUsage(); syncStatus(""); await loadSyncForm(); await renderDestPanels();
       $("wipe-confirm").hidden = true;
       if (github) $("set-github").open = true;
       $("settings").showModal();
@@ -1635,6 +1770,8 @@
       syncStatus("Checking repository…");
       const repo = await Sync.check(cfg, true);
       await Store.setMeta("sync", cfg);
+      await Store.setMeta("syncKind", "github");
+      providerCache = { key: null, p: null };
       refreshSyncUI();
       syncStatus("Connected to " + repo.full_name + (repo.private ? " (private)" : " (PUBLIC)") + ". Settings saved." +
         (cfg.autoSync ? " New and edited trades will be saved to " + Sync.csvPath("indices") + (PUBLIC ? "" : " (crypto: " + Sync.csvPath("crypto") + ")") + "." : ""), "ok");
@@ -1729,7 +1866,7 @@
     id: "journal",
     label: "Journal",
     order: 0,
-    mount() { bind(); load(); loadName(); },
+    mount() { bind(); bindDestinations(); load(); loadName(); },
     onShow() { setBook("indices"); },
   });
   if (!PUBLIC) ITJ.registerTool({
